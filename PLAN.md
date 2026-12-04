@@ -26,7 +26,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 
 ### Fase 1 · Dominio y datos de prueba
 
-- [ ] **1.1 Modelo de dominio y utilidades puras**
+- [x] **1.1 Modelo de dominio y utilidades puras**
   - Objetivo: esquemas zod y tipos; dinero en centavos; teléfonos; etiquetas en español.
   - Archivos: `src/domain/schemas.ts`, `src/domain/money.ts`, `src/domain/labels.ts`, `src/lib/phone.ts`, `src/lib/format.ts`, tests `*.test.ts`.
   - Listo: tests cubren `formatMoney`, suma/porcentaje en centavos sin errores de redondeo, `normalizePhone` (con/sin código de país, espacios, guiones).
