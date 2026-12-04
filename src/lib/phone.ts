@@ -6,7 +6,7 @@
  */
 export function normalizePhone(
   raw: string,
-  defaultCountryCode = "58",
+  defaultCountryCode = "505",
 ): string | null {
   const trimmed = raw.trim();
   let digits = trimmed.replace(/\D/g, "");
