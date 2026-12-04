@@ -26,12 +26,12 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 
 ### Fase 1 · Dominio y datos de prueba
 
-- [ ] **1.1 Modelo de dominio y utilidades puras**
+- [x] **1.1 Modelo de dominio y utilidades puras**
   - Objetivo: esquemas zod y tipos; dinero en centavos; teléfonos; etiquetas en español.
   - Archivos: `src/domain/schemas.ts`, `src/domain/money.ts`, `src/domain/labels.ts`, `src/lib/phone.ts`, `src/lib/format.ts`, tests `*.test.ts`.
   - Listo: tests cubren `formatMoney`, suma/porcentaje en centavos sin errores de redondeo, `normalizePhone` (con/sin código de país, espacios, guiones).
 
-- [ ] **1.2 Reglas de negocio: precios y estados**
+- [x] **1.2 Reglas de negocio: precios y estados**
   - Objetivo: `pricing.ts` (subtotal, precio mayorista, delivery, descuento, total, saldo) y `orderStatus.ts` (transiciones permitidas + cálculo de efecto en stock).
   - Archivos: `src/domain/pricing.ts`, `src/domain/orderStatus.ts` + tests.
   - Listo: tests de todas las transiciones válidas/ inválidas del §6 de CLAUDE.md; apartar sin stock suficiente devuelve error tipado; cancelar un apartado devuelve el stock.
