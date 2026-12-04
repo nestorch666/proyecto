@@ -48,7 +48,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 
 ### Fase 2 · Catálogo
 
-- [ ] **2.1 Lista de catálogo**
+- [x] **2.1 Lista de catálogo**
   - Objetivo: grilla 2 columnas con foto, nombre, precio, chips de tallas disponibles y badge "Agotado"; búsqueda + filtros (categoría, talla, color, "solo con stock") en BottomSheet.
   - Archivos: `features/catalog/pages/CatalogPage.tsx`, `components/ProductCard.tsx`, `components/CatalogFilters.tsx`, `logic.ts` (filtrado) + test.
   - Listo: buscar "jean" + filtro talla 30 muestra solo coincidencias con stock en 30; estado vacío con botón "Limpiar filtros".
