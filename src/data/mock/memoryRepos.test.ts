@@ -1,0 +1,266 @@
+import { describe, expect, it } from "vitest";
+import {
+  DuplicatePhoneError,
+  InvalidPaymentError,
+  InvalidPhoneError,
+  NotFoundError,
+  OrderTransitionError,
+} from "../repositories";
+import {
+  createMemoryRepos,
+  type MemoryRepos,
+  STORAGE_KEY,
+  type StorageLike,
+} from "./memoryRepos";
+import { createSeed } from "./seed";
+
+const NOW = new Date("2026-12-04T15:00:00.000Z");
+
+function fakeStorage(): StorageLike & { data: Map<string, string> } {
+  const data = new Map<string, string>();
+  return {
+    data,
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => void data.set(k, v),
+    removeItem: (k) => void data.delete(k),
+  };
+}
+
+function make(storage: StorageLike | null = null): MemoryRepos {
+  let n = 0;
+  return createMemoryRepos({
+    storage,
+    latencyMs: 0,
+    now: () => NOW,
+    idFactory: () => `new_${++n}`,
+  });
+}
+
+const stockOf = async (repos: MemoryRepos, variantId: string) => {
+  for (const { variants } of await repos.products.list()) {
+    const v = variants.find((x) => x.id === variantId);
+    if (v) return v.stock;
+  }
+  throw new Error("variante no encontrada");
+};
+
+describe("lecturas", () => {
+  it("carga el seed", async () => {
+    const repos = make();
+    expect(await repos.metrics.counts()).toEqual({
+      products: 9,
+      customers: 12,
+      orders: 21,
+    });
+    expect((await repos.settings.get()).currency).toBe("NIO");
+  });
+
+  it("devuelve copias: mutar el resultado no altera el estado", async () => {
+    const repos = make();
+    const [first] = await repos.customers.list();
+    first.name = "Alterado";
+    expect((await repos.customers.get(first.id)).name).not.toBe("Alterado");
+  });
+
+  it("get inexistente lanza NotFoundError", async () => {
+    await expect(make().orders.get("nope")).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+  });
+});
+
+describe("clientes", () => {
+  const input = {
+    name: "Nueva Cliente",
+    phone: "8811 2233",
+    tags: ["minorista"],
+  };
+
+  it("crea un cliente normalizando el teléfono a +505", async () => {
+    const repos = make();
+    const c = await repos.customers.save(input);
+    expect(c.phone).toBe("+50588112233");
+    expect(c.createdAt).toBe(NOW.toISOString());
+    expect((await repos.metrics.counts()).customers).toBe(13);
+    expect(await repos.customers.findByPhone("88112233")).toMatchObject({
+      id: c.id,
+    });
+  });
+
+  it("rechaza teléfono duplicado con el cliente existente", async () => {
+    const repos = make();
+    await repos.customers.save(input);
+    const err = await repos.customers
+      .save({ ...input, name: "Otra" })
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(DuplicatePhoneError);
+    expect((err as DuplicatePhoneError).existing.name).toBe("Nueva Cliente");
+  });
+
+  it("editar a sí mismo con su mismo teléfono es válido", async () => {
+    const repos = make();
+    const c = await repos.customers.save(input);
+    const edited = await repos.customers.save({ ...c, name: "Editada" });
+    expect(edited.name).toBe("Editada");
+    expect((await repos.metrics.counts()).customers).toBe(13);
+  });
+
+  it("rechaza teléfono inválido", async () => {
+    await expect(
+      make().customers.save({ ...input, phone: "abc" }),
+    ).rejects.toBeInstanceOf(InvalidPhoneError);
+  });
+});
+
+describe("pedidos y stock", () => {
+  async function createFor(repos: MemoryRepos, variantId: string, qty: number) {
+    return repos.orders.create({
+      channel: "whatsapp",
+      items: [{ variantId, qty }],
+      deliveryFee: 6_000,
+    });
+  }
+
+  it("crea un pedido cotizado con snapshot, total y número correlativo", async () => {
+    const repos = make();
+    const o = await createFor(repos, "var_camiseta_S_blanco", 1);
+    expect(o.status).toBe("quoted");
+    expect(o.number).toBe("#0022");
+    expect(o.items[0].snapshot.unitPrice).toBe(35_000);
+    expect(o.total).toBe(41_000);
+  });
+
+  it("aplica precio mayorista con 3 prendas", async () => {
+    const repos = make();
+    const o = await createFor(repos, "var_camiseta_S_blanco", 3);
+    expect(o.items[0].snapshot.unitPrice).toBe(26_000);
+  });
+
+  it("apartar descuenta stock, fija vencimiento; cancelar lo devuelve", async () => {
+    const repos = make();
+    const id = "var_camiseta_S_blanco";
+    const before = await stockOf(repos, id);
+    const o = await createFor(repos, id, 2);
+
+    const reserved = await repos.orders.transition(o.id, "reserved");
+    expect(reserved.status).toBe("reserved");
+    expect(reserved.dueDate).toBe(
+      new Date(NOW.getTime() + 7 * 86_400_000).toISOString(),
+    );
+    expect(await stockOf(repos, id)).toBe(before - 2);
+
+    await repos.orders.transition(o.id, "cancelled");
+    expect(await stockOf(repos, id)).toBe(before);
+  });
+
+  it("entregar desde apartado no vuelve a descontar", async () => {
+    const repos = make();
+    const id = "var_camiseta_S_blanco";
+    const before = await stockOf(repos, id);
+    const o = await createFor(repos, id, 1);
+    await repos.orders.transition(o.id, "reserved");
+    await repos.orders.transition(o.id, "delivered");
+    expect(await stockOf(repos, id)).toBe(before - 1);
+  });
+
+  it("apartar sin stock devuelve error tipado y no cambia nada", async () => {
+    const repos = make();
+    const id = "var_jean_30_negro"; // stock 0 en el seed
+    const o = await createFor(repos, id, 1);
+    const err = await repos.orders.transition(o.id, "reserved").catch((e) => e);
+    expect(err).toBeInstanceOf(OrderTransitionError);
+    expect((err as OrderTransitionError).detail).toMatchObject({
+      code: "insufficient_stock",
+      shortages: [{ variantId: id, requested: 1, available: 0 }],
+    });
+    expect((await repos.orders.get(o.id)).status).toBe("quoted");
+    expect(await stockOf(repos, id)).toBe(0);
+  });
+
+  it("transición inválida lanza error tipado", async () => {
+    const repos = make();
+    const delivered = (await repos.orders.list("delivered"))[0];
+    const err = await repos.orders
+      .transition(delivered.id, "reserved")
+      .catch((e) => e);
+    expect((err as OrderTransitionError).detail.code).toBe(
+      "invalid_transition",
+    );
+  });
+
+  it("list filtra por estado, más recientes primero", async () => {
+    const repos = make();
+    const reserved = await repos.orders.list("reserved");
+    expect(reserved).toHaveLength(6);
+    const dates = reserved.map((o) => o.createdAt);
+    expect(dates).toEqual([...dates].sort().reverse());
+  });
+
+  it("abonos: suman al pedido y no pueden superar el saldo", async () => {
+    const repos = make();
+    const [order] = await repos.orders.list("reserved");
+    const balance = order.total - order.paidAmount;
+    const updated = await repos.orders.addPayment(order.id, {
+      amount: 1_000,
+      method: "efectivo",
+    });
+    expect(updated.paidAmount).toBe(order.paidAmount + 1_000);
+    expect((await repos.orders.listPayments(order.id)).at(-1)?.amount).toBe(
+      1_000,
+    );
+    await expect(
+      repos.orders.addPayment(order.id, {
+        amount: balance,
+        method: "efectivo",
+      }),
+    ).rejects.toBeInstanceOf(InvalidPaymentError);
+  });
+});
+
+describe("productos", () => {
+  it("updateStock cambia el stock y rechaza negativos", async () => {
+    const repos = make();
+    const v = await repos.products.updateStock("var_jean_30_negro", 5);
+    expect(v.stock).toBe(5);
+    await expect(
+      repos.products.updateStock("var_jean_30_negro", -1),
+    ).rejects.toThrow();
+  });
+});
+
+describe("persistencia y reset", () => {
+  it("el estado sobrevive a una 'recarga' (nueva instancia, mismo storage)", async () => {
+    const storage = fakeStorage();
+    const a = make(storage);
+    await a.customers.save({ name: "Persistida", phone: "88110000", tags: [] });
+    await a.products.updateStock("var_jean_30_negro", 9);
+
+    const b = make(storage);
+    expect((await b.metrics.counts()).customers).toBe(13);
+    expect(await stockOf(b, "var_jean_30_negro")).toBe(9);
+  });
+
+  it("reset restaura el seed y lo persiste", async () => {
+    const storage = fakeStorage();
+    const a = make(storage);
+    await a.customers.save({ name: "Temporal", phone: "88110000", tags: [] });
+    await a.reset();
+    expect((await a.metrics.counts()).customers).toBe(12);
+    expect((await make(storage).metrics.counts()).customers).toBe(12);
+  });
+
+  it("datos corruptos en storage: parte del seed", async () => {
+    const storage = fakeStorage();
+    storage.setItem(STORAGE_KEY, "{no es json");
+    expect((await make(storage).metrics.counts()).orders).toBe(21);
+    storage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, data: {} }));
+    expect((await make(storage).metrics.counts()).orders).toBe(21);
+  });
+
+  it("sin storage (null) funciona solo en memoria", async () => {
+    const repos = make(null);
+    await repos.customers.save({ name: "X", phone: "88110000", tags: [] });
+    expect((await repos.metrics.counts()).customers).toBe(13);
+    expect(createSeed(NOW).customers).toHaveLength(12);
+  });
+});

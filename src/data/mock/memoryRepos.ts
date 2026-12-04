@@ -1,0 +1,369 @@
+import { z } from "zod";
+import { planTransition } from "../../domain/orderStatus";
+import {
+  computePricing,
+  isWholesaleApplicable,
+  unitPrice,
+} from "../../domain/pricing";
+import {
+  type Customer,
+  CustomerSchema,
+  type Order,
+  OrderSchema,
+  type Payment,
+  PaymentSchema,
+  type Product,
+  ProductSchema,
+  StoreSettingsSchema,
+  type Variant,
+  VariantSchema,
+} from "../../domain/schemas";
+import { normalizePhone } from "../../lib/phone";
+import {
+  DuplicatePhoneError,
+  InvalidPaymentError,
+  InvalidPhoneError,
+  NotFoundError,
+  OrderTransitionError,
+  type Repositories,
+} from "../repositories";
+import { createSeed, type SeedData } from "./seed";
+
+export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+export const STORAGE_KEY = "crm-tienda:demo-data:v1";
+export const DEFAULT_LATENCY_MS = 150;
+
+export type MemoryReposOptions = {
+  /** Dónde persistir; `null` = solo memoria. Por defecto `localStorage` si existe. */
+  storage?: StorageLike | null;
+  latencyMs?: number;
+  /** Reloj inyectable (tests). */
+  now?: () => Date;
+  /** Semilla inicial y para `reset()`. */
+  seedFactory?: (now: Date) => SeedData;
+  idFactory?: () => string;
+};
+
+export type MemoryRepos = Repositories & {
+  /** Restaura los datos iniciales de la tarea 1.3 y los persiste. */
+  reset(): Promise<void>;
+};
+
+const PersistedSchema = z.object({
+  version: z.literal(1),
+  data: z.object({
+    settings: StoreSettingsSchema,
+    products: z.array(ProductSchema),
+    variants: z.array(VariantSchema),
+    customers: z.array(CustomerSchema),
+    orders: z.array(OrderSchema),
+    payments: z.array(PaymentSchema),
+  }),
+});
+
+function defaultStorage(): StorageLike | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null; // acceso bloqueado (modo privado, iframes)
+  }
+}
+
+const clone = <T>(value: T): T => structuredClone(value);
+const sleep = (ms: number) =>
+  ms > 0 ? new Promise<void>((r) => setTimeout(r, ms)) : Promise.resolve();
+
+export function createMemoryRepos(
+  options: MemoryReposOptions = {},
+): MemoryRepos {
+  const storage =
+    options.storage === undefined ? defaultStorage() : options.storage;
+  const latency = options.latencyMs ?? DEFAULT_LATENCY_MS;
+  const now = options.now ?? (() => new Date());
+  const seedFactory = options.seedFactory ?? createSeed;
+  const newId = options.idFactory ?? (() => crypto.randomUUID());
+
+  function load(): SeedData {
+    try {
+      const raw = storage?.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = PersistedSchema.safeParse(JSON.parse(raw));
+        if (parsed.success) return parsed.data.data;
+      }
+    } catch {
+      // JSON corrupto: se parte de la semilla
+    }
+    return seedFactory(now());
+  }
+
+  let state: SeedData = load();
+
+  function persist(): void {
+    try {
+      storage?.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ version: 1, data: state }),
+      );
+    } catch {
+      // cuota llena o storage bloqueado: la demo sigue en memoria
+    }
+  }
+
+  /** Espera la latencia simulada y persiste tras mutaciones. */
+  async function read<T>(fn: () => T): Promise<T> {
+    await sleep(latency);
+    return clone(fn());
+  }
+  async function write<T>(fn: () => T): Promise<T> {
+    await sleep(latency);
+    const result = fn();
+    persist();
+    return clone(result);
+  }
+
+  const find = <T extends { id: string }>(
+    list: T[],
+    id: string,
+    entity: string,
+  ): T => {
+    const item = list.find((x) => x.id === id);
+    if (!item) throw new NotFoundError(entity, id);
+    return item;
+  };
+
+  const variantsOf = (productId: string) =>
+    state.variants.filter((v) => v.productId === productId);
+
+  function upsert<T extends { id: string }>(list: T[], item: T): void {
+    const i = list.findIndex((x) => x.id === item.id);
+    if (i === -1) list.push(item);
+    else list[i] = item;
+  }
+
+  // ------------------------------------------------------------- Productos
+  const products: Repositories["products"] = {
+    list: () =>
+      read(() =>
+        [...state.products]
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .map((product) => ({ product, variants: variantsOf(product.id) })),
+      ),
+    get: (id) =>
+      read(() => {
+        const product = find(state.products, id, "Producto");
+        return { product, variants: variantsOf(id) };
+      }),
+    save: (input) =>
+      write(() => {
+        const product: Product = ProductSchema.parse(input.product);
+        const variants: Variant[] = input.variants.map((v) =>
+          VariantSchema.parse({ ...v, productId: product.id }),
+        );
+        upsert(state.products, product);
+        for (const v of variants) upsert(state.variants, v);
+        return { product, variants: variantsOf(product.id) };
+      }),
+    updateStock: (variantId, stock) =>
+      write(() => {
+        const variant = find(state.variants, variantId, "Variante");
+        const next = VariantSchema.parse({ ...variant, stock });
+        upsert(state.variants, next);
+        return next;
+      }),
+  };
+
+  // --------------------------------------------------------------- Clientes
+  const findByPhoneSync = (phone: string) =>
+    state.customers.find((c) => c.phone === phone) ?? null;
+
+  const customers: Repositories["customers"] = {
+    list: () =>
+      read(() =>
+        [...state.customers].sort((a, b) => a.name.localeCompare(b.name, "es")),
+      ),
+    get: (id) => read(() => find(state.customers, id, "Cliente")),
+    findByPhone: (phone) =>
+      read(() => findByPhoneSync(normalizePhone(phone) ?? phone)),
+    save: (input) =>
+      write(() => {
+        const phone = normalizePhone(input.phone);
+        if (!phone) throw new InvalidPhoneError();
+        const existingPhone = findByPhoneSync(phone);
+        if (existingPhone && existingPhone.id !== input.id) {
+          throw new DuplicatePhoneError(existingPhone);
+        }
+        const previous = input.id
+          ? state.customers.find((c) => c.id === input.id)
+          : undefined;
+        const customer: Customer = CustomerSchema.parse({
+          ...input,
+          phone,
+          id: input.id ?? newId(),
+          createdAt: previous?.createdAt ?? now().toISOString(),
+        });
+        upsert(state.customers, customer);
+        return customer;
+      }),
+  };
+
+  // ---------------------------------------------------------------- Pedidos
+  const sortedOrders = (status?: Order["status"]) =>
+    state.orders
+      .filter((o) => !status || o.status === status)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  function nextOrderNumber(): string {
+    const max = state.orders.reduce(
+      (acc, o) => Math.max(acc, Number(o.number.slice(1))),
+      0,
+    );
+    return `#${String(max + 1).padStart(4, "0")}`;
+  }
+
+  const orders: Repositories["orders"] = {
+    list: (status) => read(() => sortedOrders(status)),
+    get: (id) => read(() => find(state.orders, id, "Pedido")),
+    create: (input) =>
+      write(() => {
+        const customer = input.customerId
+          ? find(state.customers, input.customerId, "Cliente")
+          : undefined;
+        const qty = input.items.reduce((acc, i) => acc + i.qty, 0);
+        const wholesale = isWholesaleApplicable(qty, customer);
+        const items = input.items.map((line) => {
+          const variant = find(state.variants, line.variantId, "Variante");
+          const product = find(state.products, variant.productId, "Producto");
+          return {
+            variantId: variant.id,
+            snapshot: {
+              productName: product.name,
+              size: variant.size,
+              color: variant.color,
+              unitPrice: unitPrice(product, variant, wholesale),
+            },
+            qty: line.qty,
+          };
+        });
+        const pricing = computePricing({
+          lines: items.map((i) => ({
+            unitPrice: i.snapshot.unitPrice,
+            qty: i.qty,
+          })),
+          deliveryFee: input.deliveryFee,
+          discount: input.discount,
+        });
+        const stamp = now().toISOString();
+        const order: Order = OrderSchema.parse({
+          id: newId(),
+          number: nextOrderNumber(),
+          customerId: input.customerId,
+          status: input.status ?? "quoted",
+          channel: input.channel,
+          items,
+          deliveryFee: pricing.deliveryFee,
+          discount: pricing.discount,
+          total: pricing.total,
+          paidAmount: 0,
+          createdAt: stamp,
+          updatedAt: stamp,
+          statusChangedAt: stamp,
+        });
+        state.orders.push(order);
+        return order;
+      }),
+    transition: (orderId, to) =>
+      write(() => {
+        const order = find(state.orders, orderId, "Pedido");
+        const stockByVariant = Object.fromEntries(
+          state.variants.map((v) => [v.id, v.stock]),
+        );
+        const plan = planTransition(
+          order.status,
+          to,
+          order.items,
+          stockByVariant,
+        );
+        if (!plan.ok) throw new OrderTransitionError(plan.error);
+
+        for (const { variantId, delta } of plan.effect.deltas) {
+          const variant = find(state.variants, variantId, "Variante");
+          variant.stock += delta;
+        }
+        const stamp = now();
+        order.status = to;
+        order.statusChangedAt = stamp.toISOString();
+        order.updatedAt = stamp.toISOString();
+        if (to === "reserved") {
+          const days = state.settings.reservationDays;
+          order.dueDate = new Date(
+            stamp.getTime() + days * 24 * 60 * 60_000,
+          ).toISOString();
+        }
+        return order;
+      }),
+    listPayments: (orderId) =>
+      read(() =>
+        state.payments
+          .filter((p) => p.orderId === orderId)
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+      ),
+    addPayment: (orderId, input) =>
+      write(() => {
+        const order = find(state.orders, orderId, "Pedido");
+        if (order.status === "cancelled") {
+          throw new InvalidPaymentError("El pedido está cancelado");
+        }
+        if (input.amount > order.total - order.paidAmount) {
+          throw new InvalidPaymentError("El abono supera el saldo");
+        }
+        const stamp = now().toISOString();
+        const payment: Payment = PaymentSchema.parse({
+          id: newId(),
+          orderId,
+          amount: input.amount,
+          method: input.method,
+          createdAt: stamp,
+        });
+        state.payments.push(payment);
+        order.paidAmount += payment.amount;
+        order.updatedAt = stamp;
+        return order;
+      }),
+  };
+
+  // -------------------------------------------------------- Ajustes/métricas
+  const settings: Repositories["settings"] = {
+    get: () => read(() => state.settings),
+    update: (patch) =>
+      write(() => {
+        state.settings = StoreSettingsSchema.parse({
+          ...state.settings,
+          ...patch,
+        });
+        return state.settings;
+      }),
+  };
+
+  const metrics: Repositories["metrics"] = {
+    counts: () =>
+      read(() => ({
+        products: state.products.length,
+        customers: state.customers.length,
+        orders: state.orders.length,
+      })),
+  };
+
+  return {
+    products,
+    customers,
+    orders,
+    settings,
+    metrics,
+    reset: async () => {
+      await sleep(latency);
+      state = seedFactory(now());
+      persist();
+    },
+  };
+}

@@ -1,5 +1,7 @@
 import { createBrowserRouter } from "react-router";
 import { CatalogPage } from "../features/catalog/pages/CatalogPage";
+import { ProductDetailPage } from "../features/catalog/pages/ProductDetailPage";
+import { ProductFormPage } from "../features/catalog/pages/ProductFormPage";
 import { CustomersPage } from "../features/customers/pages/CustomersPage";
 import { DashboardPage } from "../features/dashboard/pages/DashboardPage";
 import { UiKitPage } from "../features/dev/UiKitPage";
@@ -13,6 +15,8 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <DashboardPage /> },
       { path: "catalogo", element: <CatalogPage /> },
+      { path: "catalogo/nuevo", element: <ProductFormPage /> },
+      { path: "catalogo/:productId", element: <ProductDetailPage /> },
       { path: "cotizar", element: <QuotePage /> },
       { path: "pedidos", element: <OrdersPage /> },
       { path: "dev/ui", element: <UiKitPage /> },

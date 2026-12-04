@@ -36,19 +36,19 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `src/domain/pricing.ts`, `src/domain/orderStatus.ts` + tests.
   - Listo: tests de todas las transiciones válidas/ inválidas del §6 de CLAUDE.md; apartar sin stock suficiente devuelve error tipado; cancelar un apartado devuelve el stock.
 
-- [ ] **1.3 Datos semilla realistas**
+- [x] **1.3 Datos semilla realistas**
   - Objetivo: seed determinista: ~15 productos (blusas, jeans, vestidos, conjuntos…), ~70 variantes con tallas XS–XL y 28–36, colores, algunas agotadas; 25 clientes (mezcla minorista/mayorista); 20 pedidos repartidos en todos los estados, varios de hoy; ajustes de tienda.
   - Archivos: `src/data/mock/seed.ts`, fotos de placeholder (`public/demo/*.webp` livianas o URLs de placeholder).
   - Listo: el seed pasa la validación zod (test); hay al menos 2 pedidos por estado y 3 variantes con stock 0.
 
-- [ ] **1.4 Repositorios en memoria + hooks**
+- [x] **1.4 Repositorios en memoria + hooks**
   - Objetivo: interfaces de repositorio, implementación mock con latencia simulada y `getRepositories()`; hooks base de React Query.
   - Archivos: `src/data/repositories.ts`, `src/data/mock/memoryRepos.ts`, `src/data/index.ts`, `src/features/*/hooks.ts` (solo lecturas básicas).
   - Listo: test del repo mock (crear cliente, transición de pedido con stock); la pantalla Inicio muestra temporalmente "15 productos · 25 clientes · 20 pedidos" leídos vía hooks.
 
 ### Fase 2 · Catálogo
 
-- [ ] **2.1 Lista de catálogo**
+- [x] **2.1 Lista de catálogo**
   - Objetivo: grilla 2 columnas con foto, nombre, precio, chips de tallas disponibles y badge "Agotado"; búsqueda + filtros (categoría, talla, color, "solo con stock") en BottomSheet.
   - Archivos: `features/catalog/pages/CatalogPage.tsx`, `components/ProductCard.tsx`, `components/CatalogFilters.tsx`, `logic.ts` (filtrado) + test.
   - Listo: buscar "jean" + filtro talla 30 muestra solo coincidencias con stock en 30; estado vacío con botón "Limpiar filtros".
