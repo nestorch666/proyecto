@@ -1,0 +1,20 @@
+import { createBrowserRouter } from "react-router";
+import { CatalogPage } from "../features/catalog/pages/CatalogPage";
+import { CustomersPage } from "../features/customers/pages/CustomersPage";
+import { DashboardPage } from "../features/dashboard/pages/DashboardPage";
+import { OrdersPage } from "../features/orders/pages/OrdersPage";
+import { QuotePage } from "../features/quote/pages/QuotePage";
+import { AppShell } from "./AppShell";
+
+export const router = createBrowserRouter([
+  {
+    element: <AppShell />,
+    children: [
+      { index: true, element: <DashboardPage /> },
+      { path: "catalogo", element: <CatalogPage /> },
+      { path: "cotizar", element: <QuotePage /> },
+      { path: "pedidos", element: <OrdersPage /> },
+      { path: "clientes", element: <CustomersPage /> },
+    ],
+  },
+]);

@@ -14,7 +14,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `package.json`, `vite.config.ts`, `tsconfig*.json`, `biome.json`, `index.html`, `src/main.tsx`, `src/index.css`, `.env.example`, `.gitignore`, `vercel.json` (rewrite SPA).
   - Listo: `npm run dev` muestra "CRM Tienda" con estilos Tailwind; los 4 scripts de verificación pasan; existe 1 test trivial que pasa.
 
-- [ ] **0.2 Shell de la app y navegación**
+- [x] **0.2 Shell de la app y navegación**
   - Objetivo: `AppShell` con header y bottom nav fija (Inicio, Catálogo, ＋Cotizar central destacado, Pedidos, Clientes), rutas vacías con título y React Query provider.
   - Archivos: `src/app/router.tsx`, `src/app/providers.tsx`, `src/app/AppShell.tsx`, `src/features/*/pages/*Page.tsx` (placeholders).
   - Listo: se navega entre las 5 secciones en 390 px; el ítem activo se resalta; el contenido no queda tapado por la barra (safe-area incluida); recargar en `/pedidos` no da 404 en `preview`.
