@@ -9,7 +9,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 
 ### Fase 0 · Base del proyecto
 
-- [ ] **0.1 Scaffold del proyecto**
+- [x] **0.1 Scaffold del proyecto**
   - Objetivo: proyecto Vite + React + TS strict + Tailwind v4 + Biome + Vitest funcionando. Eliminar la página de prueba (`index.html`/`style.css` antiguos).
   - Archivos: `package.json`, `vite.config.ts`, `tsconfig*.json`, `biome.json`, `index.html`, `src/main.tsx`, `src/index.css`, `.env.example`, `.gitignore`, `vercel.json` (rewrite SPA).
   - Listo: `npm run dev` muestra "CRM Tienda" con estilos Tailwind; los 4 scripts de verificación pasan; existe 1 test trivial que pasa.
