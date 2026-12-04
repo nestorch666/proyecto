@@ -2,16 +2,18 @@ import { describe, expect, it } from "vitest";
 import { normalizePhone, phoneDigits } from "./phone";
 
 describe("normalizePhone", () => {
-  it("número local con 0 inicial, espacios y guiones", () => {
-    expect(normalizePhone("0414-123 4567")).toBe("+584141234567");
+  it("número local usa 505 (Nicaragua) por defecto", () => {
+    expect(normalizePhone("8888-7766")).toBe("+50588887766");
+    expect(normalizePhone("0888 87766")).toBe("+50588887766");
   });
-  it("número local sin 0", () => {
-    expect(normalizePhone("414 1234567")).toBe("+584141234567");
+  it("con código 505 con y sin +", () => {
+    expect(normalizePhone("+505 8888 7766")).toBe("+50588887766");
+    expect(normalizePhone("50588887766")).toBe("+50588887766");
+    expect(normalizePhone("00505 8888 7766")).toBe("+50588887766");
   });
-  it("con código de país con y sin +", () => {
+  it("código de país explícito (Venezuela)", () => {
+    expect(normalizePhone("0414-123 4567", "58")).toBe("+584141234567");
     expect(normalizePhone("+58 414 123 4567")).toBe("+584141234567");
-    expect(normalizePhone("584141234567")).toBe("+584141234567");
-    expect(normalizePhone("0058 414 1234567")).toBe("+584141234567");
   });
   it("otro país con +", () => {
     expect(normalizePhone("+1 (305) 555-0123")).toBe("+13055550123");
