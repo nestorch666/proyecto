@@ -1,0 +1,214 @@
+# PLAN.md — Roadmap
+
+Regla: una tarea por sesión. Al terminar: checks verdes (`typecheck`, `lint`, `test`, `build`), criterio "Listo" cumplido, marcar `[x]` y commit.
+Prueba manual siempre en viewport móvil 390×844 (DevTools).
+
+---
+
+## ETAPA 1 — Demo interactiva (datos en memoria)
+
+### Fase 0 · Base del proyecto
+
+- [ ] **0.1 Scaffold del proyecto**
+  - Objetivo: proyecto Vite + React + TS strict + Tailwind v4 + Biome + Vitest funcionando. Eliminar la página de prueba (`index.html`/`style.css` antiguos).
+  - Archivos: `package.json`, `vite.config.ts`, `tsconfig*.json`, `biome.json`, `index.html`, `src/main.tsx`, `src/index.css`, `.env.example`, `.gitignore`, `vercel.json` (rewrite SPA).
+  - Listo: `npm run dev` muestra "CRM Tienda" con estilos Tailwind; los 4 scripts de verificación pasan; existe 1 test trivial que pasa.
+
+- [ ] **0.2 Shell de la app y navegación**
+  - Objetivo: `AppShell` con header y bottom nav fija (Inicio, Catálogo, ＋Cotizar central destacado, Pedidos, Clientes), rutas vacías con título y React Query provider.
+  - Archivos: `src/app/router.tsx`, `src/app/providers.tsx`, `src/app/AppShell.tsx`, `src/features/*/pages/*Page.tsx` (placeholders).
+  - Listo: se navega entre las 5 secciones en 390 px; el ítem activo se resalta; el contenido no queda tapado por la barra (safe-area incluida); recargar en `/pedidos` no da 404 en `preview`.
+
+- [ ] **0.3 Kit de componentes UI**
+  - Objetivo: componentes base reutilizables y accesibles.
+  - Archivos: `src/components/ui/` → `Button`, `IconButton`, `Input`, `SearchInput`, `BottomSheet`, `Chip`, `Badge`, `Money`, `EmptyState`, `Skeleton`, `Toast` (+ `useToast`), `Stepper` (− n +).
+  - Listo: página oculta `/dev/ui` muestra todos los componentes; BottomSheet abre/cierra con gesto/botón y bloquea el scroll de fondo; tap targets ≥ 44 px.
+
+### Fase 1 · Dominio y datos de prueba
+
+- [ ] **1.1 Modelo de dominio y utilidades puras**
+  - Objetivo: esquemas zod y tipos; dinero en centavos; teléfonos; etiquetas en español.
+  - Archivos: `src/domain/schemas.ts`, `src/domain/money.ts`, `src/domain/labels.ts`, `src/lib/phone.ts`, `src/lib/format.ts`, tests `*.test.ts`.
+  - Listo: tests cubren `formatMoney`, suma/porcentaje en centavos sin errores de redondeo, `normalizePhone` (con/sin código de país, espacios, guiones).
+
+- [ ] **1.2 Reglas de negocio: precios y estados**
+  - Objetivo: `pricing.ts` (subtotal, precio mayorista, delivery, descuento, total, saldo) y `orderStatus.ts` (transiciones permitidas + cálculo de efecto en stock).
+  - Archivos: `src/domain/pricing.ts`, `src/domain/orderStatus.ts` + tests.
+  - Listo: tests de todas las transiciones válidas/ inválidas del §6 de CLAUDE.md; apartar sin stock suficiente devuelve error tipado; cancelar un apartado devuelve el stock.
+
+- [ ] **1.3 Datos semilla realistas**
+  - Objetivo: seed determinista: ~15 productos (blusas, jeans, vestidos, conjuntos…), ~70 variantes con tallas XS–XL y 28–36, colores, algunas agotadas; 25 clientes (mezcla minorista/mayorista); 20 pedidos repartidos en todos los estados, varios de hoy; ajustes de tienda.
+  - Archivos: `src/data/mock/seed.ts`, fotos de placeholder (`public/demo/*.webp` livianas o URLs de placeholder).
+  - Listo: el seed pasa la validación zod (test); hay al menos 2 pedidos por estado y 3 variantes con stock 0.
+
+- [ ] **1.4 Repositorios en memoria + hooks**
+  - Objetivo: interfaces de repositorio, implementación mock con latencia simulada y `getRepositories()`; hooks base de React Query.
+  - Archivos: `src/data/repositories.ts`, `src/data/mock/memoryRepos.ts`, `src/data/index.ts`, `src/features/*/hooks.ts` (solo lecturas básicas).
+  - Listo: test del repo mock (crear cliente, transición de pedido con stock); la pantalla Inicio muestra temporalmente "15 productos · 25 clientes · 20 pedidos" leídos vía hooks.
+
+### Fase 2 · Catálogo
+
+- [ ] **2.1 Lista de catálogo**
+  - Objetivo: grilla 2 columnas con foto, nombre, precio, chips de tallas disponibles y badge "Agotado"; búsqueda + filtros (categoría, talla, color, "solo con stock") en BottomSheet.
+  - Archivos: `features/catalog/pages/CatalogPage.tsx`, `components/ProductCard.tsx`, `components/CatalogFilters.tsx`, `logic.ts` (filtrado) + test.
+  - Listo: buscar "jean" + filtro talla 30 muestra solo coincidencias con stock en 30; estado vacío con botón "Limpiar filtros".
+
+- [ ] **2.2 Detalle de producto y stock rápido**
+  - Objetivo: foto grande, precios (minorista/mayorista), matriz talla × color con stock; tocar una celda abre Stepper para ajustar stock.
+  - Archivos: `features/catalog/pages/ProductDetailPage.tsx`, `components/VariantMatrix.tsx`, `hooks.ts` (`useUpdateStock`).
+  - Listo: ajustar stock se refleja al volver a la lista sin recargar; stock 0 se ve tachado; botón "Cotizar esta prenda" lleva al cotizador con la prenda precargada (puede ser stub hasta 4.2).
+
+- [ ] **2.3 Crear / editar producto con generador de variantes**
+  - Objetivo: formulario en una pantalla: foto (subida local → object URL), nombre, categoría, precios; elegir tallas y colores con chips → genera combinaciones con stock inicial editable.
+  - Archivos: `features/catalog/pages/ProductFormPage.tsx`, `components/VariantGenerator.tsx`, `logic.ts` (`generateVariants`) + test.
+  - Listo: crear "Blusa lino" con 3 tallas × 2 colores genera 6 variantes y aparece primero en la lista; editar no duplica variantes existentes; validación zod con mensajes en español.
+
+### Fase 3 · Clientes
+
+- [ ] **3.1 Directorio de clientes**
+  - Objetivo: lista con búsqueda por nombre o teléfono, filtro por etiqueta, avatar con iniciales, talla habitual y última compra.
+  - Archivos: `features/customers/pages/CustomersPage.tsx`, `components/CustomerRow.tsx`.
+  - Listo: buscar por los últimos 4 dígitos encuentra al cliente; filtro "mayorista" funciona; botón WhatsApp por fila abre `wa.me`.
+
+- [ ] **3.2 Alta / edición rápida de cliente**
+  - Objetivo: BottomSheet con nombre, teléfono, talla habitual, etiquetas, notas; normaliza teléfono y avisa duplicados.
+  - Archivos: `features/customers/components/CustomerSheet.tsx`, `hooks.ts` (`useSaveCustomer`).
+  - Listo: alta en ≤ 4 campos; teléfono duplicado muestra "Ya existe: <nombre>" con opción de abrirlo; el sheet es reutilizable desde el cotizador.
+
+- [ ] **3.3 Ficha de cliente con historial**
+  - Objetivo: datos, etiquetas, total comprado, nº pedidos, saldo pendiente, historial de pedidos (con estado) y botones: WhatsApp, Nueva cotización.
+  - Archivos: `features/customers/pages/CustomerDetailPage.tsx`, `logic.ts` (resumen de cliente) + test.
+  - Listo: los totales coinciden con los pedidos del seed; "Nueva cotización" abre el cotizador con el cliente preseleccionado.
+
+### Fase 4 · Cotizador rápido (corazón del producto)
+
+- [ ] **4.1 Estado del borrador de cotización**
+  - Objetivo: store zustand del borrador: cliente, ítems (variante, qty), delivery, descuento, canal; precios mayoristas automáticos si el cliente es mayorista; usa `domain/pricing`.
+  - Archivos: `features/quote/store.ts`, `features/quote/logic.ts` + tests.
+  - Listo: tests: agregar misma variante suma qty; no permite qty > stock; cambiar a cliente mayorista recalcula precios; total = subtotal − descuento + delivery.
+
+- [ ] **4.2 Pantalla del cotizador**
+  - Objetivo: selector de cliente (buscar o crear con `CustomerSheet`), buscador de prendas → sheet de talla/color (solo disponibles, talla habitual del cliente resaltada) → resumen editable con Stepper, delivery y descuento; total sticky abajo.
+  - Archivos: `features/quote/pages/QuotePage.tsx`, `components/ProductPicker.tsx`, `components/VariantPicker.tsx`, `components/QuoteSummary.tsx`.
+  - Listo: armar cotización de 2 prendas para cliente existente en ≤ 8 toques (contarlos y anotarlo en el commit).
+
+- [ ] **4.3 Mensaje de WhatsApp**
+  - Objetivo: generar texto desde plantilla (saludo, lista de prendas con talla/color/cantidad/precio, delivery, total, datos de pago/apartado); botones "Copiar" y "Abrir WhatsApp" (`wa.me` con número del cliente, o sin número si no hay cliente).
+  - Archivos: `src/lib/whatsapp.ts` + test, `features/quote/components/QuoteMessagePreview.tsx`.
+  - Listo: tests con acentos, emojis y "&" codificados bien; el enlace abre WhatsApp con el texto en un celular real; copiar muestra toast.
+
+- [ ] **4.4 Guardar cotización como pedido**
+  - Objetivo: acciones finales: "Guardar como Cotizado", "Apartar" (pide abono inicial opcional y fecha límite) y "Vendido/Entregado". Limpia el borrador y navega al pedido.
+  - Archivos: `features/quote/pages/QuotePage.tsx`, `features/orders/hooks.ts` (`useCreateOrder`, `useTransitionOrder`).
+  - Listo: "Apartar" descuenta stock (visible en catálogo); el pedido aparece en el embudo en la columna correcta con número correlativo.
+
+### Fase 5 · Embudo de pedidos y apartados
+
+- [ ] **5.1 Vista de embudo**
+  - Objetivo: pestañas/segmentos por estado con conteo y monto (Preguntó · Cotizado · Apartado · Entregado), lista de tarjetas (cliente, prendas resumidas, total, antigüedad); scroll horizontal con snap como alternativa en pantallas anchas.
+  - Archivos: `features/orders/pages/OrdersPage.tsx`, `components/OrderCard.tsx`, `components/StatusTabs.tsx`.
+  - Listo: conteos y montos coinciden con el seed; la pestaña activa se conserva en la URL (`?estado=apartado`).
+
+- [ ] **5.2 Detalle de pedido y transiciones**
+  - Objetivo: detalle con ítems, totales, pagos, historial de estado; botón principal "Mover a <siguiente estado>" + menú con "Cancelar"; WhatsApp al cliente con el resumen.
+  - Archivos: `features/orders/pages/OrderDetailPage.tsx`, `components/StatusActions.tsx`.
+  - Listo: cada transición del §6 funciona desde la UI con confirmación; error de stock insuficiente se muestra claro; cancelar un apartado devuelve stock.
+
+- [ ] **5.3 Abonos y seguimiento de apartados**
+  - Objetivo: registrar abonos (monto, método), saldo pendiente, fecha límite con badge "Vence hoy / Vencido"; botón "Recordar pago" que genera mensaje de cobro por WhatsApp; al completar el pago sugerir "Marcar entregado".
+  - Archivos: `features/orders/components/PaymentSheet.tsx`, `components/ReservationStatus.tsx`, `lib/whatsapp.ts` (plantilla de cobro) + test.
+  - Listo: abono no puede exceder el saldo; el saldo se actualiza en detalle, tarjeta y ficha del cliente.
+
+- [ ] **5.4 Registro rápido de consulta ("Preguntó")**
+  - Objetivo: acción en 3 toques desde Pedidos/Inicio: prenda + talla (+ cliente opcional) → crea pedido `inquiry`. Alimenta "tallas más consultadas".
+  - Archivos: `features/orders/components/QuickInquirySheet.tsx`.
+  - Listo: registrar consulta sin cliente funciona; aparece en "Preguntó" y luego puede convertirse a cotización (abre cotizador precargado).
+
+### Fase 6 · Panel del día
+
+- [ ] **6.1 Cálculo de métricas**
+  - Objetivo: funciones puras: ventas cerradas hoy (cantidad y monto), dinero en apartados, por cobrar, apartados por vencer (≤ 2 días), tallas más consultadas (top 5, hoy / 7 días), stock bajo (≤ 2 unidades).
+  - Archivos: `features/dashboard/logic.ts` + test, `data/repositories.ts` (`MetricsRepo`), mock.
+  - Listo: tests con fecha fija (fake timers) dan los valores esperados del seed.
+
+- [ ] **6.2 Pantalla Inicio**
+  - Objetivo: tarjetas KPI, barras simples de tallas (CSS, sin librería de gráficos), lista "Apartados por vencer" y "Stock bajo", accesos rápidos (Cotizar, Registrar consulta, Nuevo cliente).
+  - Archivos: `features/dashboard/pages/DashboardPage.tsx`, `components/KpiCard.tsx`, `components/SizeBars.tsx`.
+  - Listo: cerrar una venta en el cotizador actualiza el panel al volver, sin recargar; carga con skeleton.
+
+### Fase 7 · Pulido y validación de la demo
+
+- [ ] **7.1 Ajustes y modo demo**
+  - Objetivo: pantalla Ajustes (nombre tienda, moneda, delivery por defecto, días de apartado, plantilla de mensaje, datos de pago); persistencia opcional del mock en `localStorage`; botón "Reiniciar demo".
+  - Archivos: `features/settings/pages/SettingsPage.tsx`, `data/mock/persistence.ts`.
+  - Listo: cambiar moneda cambia el formato en toda la app; recargar conserva cambios; "Reiniciar demo" vuelve al seed.
+
+- [ ] **7.2 Smoke test E2E + revisión móvil**
+  - Objetivo: Playwright (viewport iPhone) recorre: crear cliente → cotizar 2 prendas → apartar → abonar → entregar → ver panel. Revisión de tap targets, foco y textos.
+  - Archivos: `playwright.config.ts`, `tests/e2e/sales-flow.spec.ts`.
+  - Listo: `npm run test:e2e` pasa en local; lista de problemas de UX encontrados anotada en "Pendientes".
+
+- [ ] **7.3 PWA y deploy de la demo**
+  - Objetivo: manifest + íconos + `vite-plugin-pwa` (instalable, cache de assets); deploy en Vercel con `VITE_DATA_SOURCE=mock`.
+  - Archivos: `vite.config.ts`, `public/manifest.webmanifest`, `public/icons/*`.
+  - Listo: URL pública abre en celular, se instala en pantalla de inicio, Lighthouse móvil ≥ 90 en Performance y Accesibilidad.
+
+- [ ] **7.4 Validación con tienda real (sin código)**
+  - Objetivo: sesión de 30 min con 1–2 vendedoras usando la demo; medir tiempo de cotización y anotar fricciones.
+  - Archivos: `docs/validacion-demo.md`.
+  - Listo: hallazgos priorizados; tareas de ajuste agregadas a este plan antes de iniciar la Etapa 2.
+
+---
+
+## ETAPA 2 — MVP con Supabase
+
+- [ ] **8.1 Proyecto Supabase y esquema**
+  - Objetivo: Supabase CLI, migración inicial: `stores`, `store_members`, `products`, `variants`, `customers`, `orders`, `order_items`, `payments`, `settings`; enums de estado; `store_id` en todas las tablas; índices (teléfono, estado, fechas); `updated_at` por trigger.
+  - Archivos: `supabase/config.toml`, `supabase/migrations/0001_init.sql`, `src/data/supabase/types.ts` (generado).
+  - Listo: `supabase db reset` aplica sin errores en local; tipos generados compilan.
+
+- [ ] **8.2 Seguridad (RLS) y funciones atómicas**
+  - Objetivo: RLS por membresía de tienda; RPC `transition_order(order_id, to_status)` y `add_payment(...)` con bloqueo de filas y reglas de stock idénticas al mock; secuencia de número de pedido por tienda.
+  - Archivos: `supabase/migrations/0002_rls.sql`, `0003_rpc.sql`, `supabase/tests/*.sql` (pgTAP) o test de integración.
+  - Listo: un usuario no ve datos de otra tienda; apartar sin stock falla sin cambios parciales; dos apartados simultáneos de la última unidad → solo uno gana.
+
+- [ ] **8.3 Autenticación y onboarding**
+  - Objetivo: login con magic link / OTP por email; en el primer ingreso crear tienda y ajustes; rutas protegidas; cerrar sesión.
+  - Archivos: `src/lib/supabase.ts`, `src/features/auth/*`, `src/app/router.tsx`.
+  - Listo: usuario nuevo entra, crea su tienda y llega al panel vacío con estados vacíos útiles.
+
+- [ ] **8.4 Repositorio de catálogo + fotos**
+  - Objetivo: `ProductsRepo` en Supabase; subir fotos a Storage (bucket por tienda) con compresión en el cliente (WebP, ≤ 1200 px).
+  - Archivos: `src/data/supabase/productsRepo.ts`, `src/lib/image.ts`.
+  - Listo: con `VITE_DATA_SOURCE=supabase` las pantallas de catálogo funcionan sin cambios en `features/catalog/pages`.
+
+- [ ] **8.5 Repositorio de clientes**
+  - Archivos: `src/data/supabase/customersRepo.ts`.
+  - Listo: alta, edición, búsqueda y duplicados funcionan contra la BD (restricción única `store_id + phone`).
+
+- [ ] **8.6 Repositorio de pedidos y pagos**
+  - Objetivo: crear pedido con ítems (snapshot de precio), transiciones y abonos vía RPC.
+  - Archivos: `src/data/supabase/ordersRepo.ts`.
+  - Listo: el flujo completo de la Fase 4–5 funciona contra la BD; stock consistente tras cancelar.
+
+- [ ] **8.7 Métricas en BD**
+  - Objetivo: RPC `dashboard_metrics(store_id, tz)` que replique `features/dashboard/logic.ts`.
+  - Archivos: `supabase/migrations/0004_metrics.sql`, `src/data/supabase/metricsRepo.ts`.
+  - Listo: mismos números que el cálculo en cliente para un dataset de prueba; zona horaria de la tienda respetada.
+
+- [ ] **8.8 Importación inicial**
+  - Objetivo: importar catálogo y clientes desde CSV (plantilla descargable) con vista previa y errores por fila.
+  - Archivos: `src/features/settings/components/CsvImport.tsx`, `logic.ts` + test.
+  - Listo: CSV de 100 variantes y 200 clientes se importa en < 10 s sin duplicados.
+
+- [ ] **8.9 Producción**
+  - Objetivo: variables en Vercel, dominio, Sentry (opcional), backups de Supabase activados, `.env.example` actualizado, smoke E2E contra staging.
+  - Listo: tienda piloto usando la app en producción; checklist de soporte documentado en `docs/operacion.md`.
+
+---
+
+## Pendientes / ideas (fuera de alcance actual)
+- Catálogo público compartible por link.
+- Varios usuarios por tienda con roles (dueña / vendedora).
+- Recordatorios automáticos (WhatsApp Business API).
+- Reportes semanales/mensuales y exportación.
