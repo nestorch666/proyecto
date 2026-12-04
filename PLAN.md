@@ -19,7 +19,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `src/app/router.tsx`, `src/app/providers.tsx`, `src/app/AppShell.tsx`, `src/features/*/pages/*Page.tsx` (placeholders).
   - Listo: se navega entre las 5 secciones en 390 px; el ítem activo se resalta; el contenido no queda tapado por la barra (safe-area incluida); recargar en `/pedidos` no da 404 en `preview`.
 
-- [ ] **0.3 Kit de componentes UI**
+- [x] **0.3 Kit de componentes UI**
   - Objetivo: componentes base reutilizables y accesibles.
   - Archivos: `src/components/ui/` → `Button`, `IconButton`, `Input`, `SearchInput`, `BottomSheet`, `Chip`, `Badge`, `Money`, `EmptyState`, `Skeleton`, `Toast` (+ `useToast`), `Stepper` (− n +).
   - Listo: página oculta `/dev/ui` muestra todos los componentes; BottomSheet abre/cierra con gesto/botón y bloquea el scroll de fondo; tap targets ≥ 44 px.

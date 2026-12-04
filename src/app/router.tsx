@@ -2,6 +2,7 @@ import { createBrowserRouter } from "react-router";
 import { CatalogPage } from "../features/catalog/pages/CatalogPage";
 import { CustomersPage } from "../features/customers/pages/CustomersPage";
 import { DashboardPage } from "../features/dashboard/pages/DashboardPage";
+import { UiKitPage } from "../features/dev/UiKitPage";
 import { OrdersPage } from "../features/orders/pages/OrdersPage";
 import { QuotePage } from "../features/quote/pages/QuotePage";
 import { AppShell } from "./AppShell";
@@ -14,6 +15,7 @@ export const router = createBrowserRouter([
       { path: "catalogo", element: <CatalogPage /> },
       { path: "cotizar", element: <QuotePage /> },
       { path: "pedidos", element: <OrdersPage /> },
+      { path: "dev/ui", element: <UiKitPage /> },
       { path: "clientes", element: <CustomersPage /> },
     ],
   },
