@@ -1,0 +1,75 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type CreateOrderInput,
+  getRepositories,
+  type PaymentInput,
+} from "../../data";
+import type { OrderStatus } from "../../domain/schemas";
+import { productKeys } from "../catalog/hooks";
+
+export const orderKeys = {
+  all: ["orders"] as const,
+  list: (status?: OrderStatus) => ["orders", status ?? "all"] as const,
+  detail: (id: string) => ["orders", "detail", id] as const,
+  payments: (id: string) => ["payments", id] as const,
+};
+
+export function useOrders(status?: OrderStatus) {
+  return useQuery({
+    queryKey: orderKeys.list(status),
+    queryFn: () => getRepositories().orders.list(status),
+  });
+}
+
+export function useOrder(id: string | undefined) {
+  return useQuery({
+    queryKey: orderKeys.detail(id ?? ""),
+    queryFn: () => getRepositories().orders.get(id as string),
+    enabled: Boolean(id),
+  });
+}
+
+export function useOrderPayments(orderId: string | undefined) {
+  return useQuery({
+    queryKey: orderKeys.payments(orderId ?? ""),
+    queryFn: () => getRepositories().orders.listPayments(orderId as string),
+    enabled: Boolean(orderId),
+  });
+}
+
+export function useCreateOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateOrderInput) =>
+      getRepositories().orders.create(input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: orderKeys.all });
+      qc.invalidateQueries({ queryKey: ["metrics"] });
+    },
+  });
+}
+
+/** Mueve stock (apartar/entregar/cancelar): lanza `OrderTransitionError`. */
+export function useTransitionOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, to }: { orderId: string; to: OrderStatus }) =>
+      getRepositories().orders.transition(orderId, to),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: orderKeys.all });
+      qc.invalidateQueries({ queryKey: productKeys.all });
+    },
+  });
+}
+
+export function useAddPayment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, ...input }: { orderId: string } & PaymentInput) =>
+      getRepositories().orders.addPayment(orderId, input),
+    onSuccess: (_order, { orderId }) => {
+      qc.invalidateQueries({ queryKey: orderKeys.all });
+      qc.invalidateQueries({ queryKey: orderKeys.payments(orderId) });
+    },
+  });
+}

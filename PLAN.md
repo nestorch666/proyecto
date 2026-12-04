@@ -41,7 +41,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `src/data/mock/seed.ts`, fotos de placeholder (`public/demo/*.webp` livianas o URLs de placeholder).
   - Listo: el seed pasa la validación zod (test); hay al menos 2 pedidos por estado y 3 variantes con stock 0.
 
-- [ ] **1.4 Repositorios en memoria + hooks**
+- [x] **1.4 Repositorios en memoria + hooks**
   - Objetivo: interfaces de repositorio, implementación mock con latencia simulada y `getRepositories()`; hooks base de React Query.
   - Archivos: `src/data/repositories.ts`, `src/data/mock/memoryRepos.ts`, `src/data/index.ts`, `src/features/*/hooks.ts` (solo lecturas básicas).
   - Listo: test del repo mock (crear cliente, transición de pedido con stock); la pantalla Inicio muestra temporalmente "15 productos · 25 clientes · 20 pedidos" leídos vía hooks.

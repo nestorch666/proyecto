@@ -1,0 +1,126 @@
+import type { TransitionError } from "../domain/orderStatus";
+import type { DiscountInput } from "../domain/pricing";
+import type {
+  Customer,
+  Order,
+  OrderChannel,
+  OrderStatus,
+  Payment,
+  PaymentMethod,
+  Product,
+  StoreSettings,
+  Variant,
+} from "../domain/schemas";
+
+/** Contrato único de datos: lo implementan el mock (Etapa 1) y Supabase (Etapa 2). */
+
+export type ProductWithVariants = { product: Product; variants: Variant[] };
+
+export type CustomerInput = Omit<Customer, "id" | "createdAt"> & {
+  id?: string;
+};
+
+export type CreateOrderInput = {
+  customerId?: string;
+  channel: OrderChannel;
+  items: { variantId: string; qty: number }[];
+  deliveryFee?: number;
+  discount?: DiscountInput;
+  /** Estado inicial; por defecto "quoted". */
+  status?: Extract<OrderStatus, "inquiry" | "quoted">;
+};
+
+export type PaymentInput = { amount: number; method: PaymentMethod };
+
+export type Counts = { products: number; customers: number; orders: number };
+
+export interface ProductsRepo {
+  /** Todos los productos con sus variantes, más recientes primero. */
+  list(): Promise<ProductWithVariants[]>;
+  get(id: string): Promise<ProductWithVariants>;
+  /** Alta o edición (upsert por id) de producto y variantes. */
+  save(input: ProductWithVariants): Promise<ProductWithVariants>;
+  updateStock(variantId: string, stock: number): Promise<Variant>;
+}
+
+export interface CustomersRepo {
+  /** Orden alfabético. */
+  list(): Promise<Customer[]>;
+  get(id: string): Promise<Customer>;
+  findByPhone(phone: string): Promise<Customer | null>;
+  /** Normaliza el teléfono; lanza `DuplicatePhoneError` si ya existe. */
+  save(input: CustomerInput): Promise<Customer>;
+}
+
+export interface OrdersRepo {
+  /** Más recientes primero; filtra por estado si se indica. */
+  list(status?: OrderStatus): Promise<Order[]>;
+  get(id: string): Promise<Order>;
+  create(input: CreateOrderInput): Promise<Order>;
+  /** Único punto que mueve stock (en Etapa 2: RPC atómica). */
+  transition(orderId: string, to: OrderStatus): Promise<Order>;
+  listPayments(orderId: string): Promise<Payment[]>;
+  addPayment(orderId: string, input: PaymentInput): Promise<Order>;
+}
+
+export interface SettingsRepo {
+  get(): Promise<StoreSettings>;
+  update(patch: Partial<StoreSettings>): Promise<StoreSettings>;
+}
+
+export interface MetricsRepo {
+  counts(): Promise<Counts>;
+}
+
+export type Repositories = {
+  products: ProductsRepo;
+  customers: CustomersRepo;
+  orders: OrdersRepo;
+  settings: SettingsRepo;
+  metrics: MetricsRepo;
+};
+
+// ------------------------------------------------------------------ Errores
+
+export class NotFoundError extends Error {
+  constructor(
+    readonly entity: string,
+    readonly id: string,
+  ) {
+    super(`No se encontró: ${entity}`);
+    this.name = "NotFoundError";
+  }
+}
+
+export class DuplicatePhoneError extends Error {
+  constructor(readonly existing: Customer) {
+    super(`Ya existe: ${existing.name}`);
+    this.name = "DuplicatePhoneError";
+  }
+}
+
+export class InvalidPhoneError extends Error {
+  constructor() {
+    super("Teléfono inválido");
+    this.name = "InvalidPhoneError";
+  }
+}
+
+/** Transición no permitida o stock insuficiente (detalle tipado en `detail`). */
+export class OrderTransitionError extends Error {
+  constructor(readonly detail: TransitionError) {
+    super(
+      detail.code === "invalid_transition"
+        ? "Ese cambio de estado no está permitido"
+        : "No hay stock suficiente",
+    );
+    this.name = "OrderTransitionError";
+  }
+}
+
+export class InvalidPaymentError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidPaymentError";
+  }
+}
