@@ -36,7 +36,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `src/domain/pricing.ts`, `src/domain/orderStatus.ts` + tests.
   - Listo: tests de todas las transiciones válidas/ inválidas del §6 de CLAUDE.md; apartar sin stock suficiente devuelve error tipado; cancelar un apartado devuelve el stock.
 
-- [ ] **1.3 Datos semilla realistas**
+- [x] **1.3 Datos semilla realistas**
   - Objetivo: seed determinista: ~15 productos (blusas, jeans, vestidos, conjuntos…), ~70 variantes con tallas XS–XL y 28–36, colores, algunas agotadas; 25 clientes (mezcla minorista/mayorista); 20 pedidos repartidos en todos los estados, varios de hoy; ajustes de tienda.
   - Archivos: `src/data/mock/seed.ts`, fotos de placeholder (`public/demo/*.webp` livianas o URLs de placeholder).
   - Listo: el seed pasa la validación zod (test); hay al menos 2 pedidos por estado y 3 variantes con stock 0.
