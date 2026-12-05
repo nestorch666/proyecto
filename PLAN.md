@@ -65,7 +65,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 
 ### Fase 3 · Clientes
 
-- [ ] **3.1 Directorio de clientes**
+- [x] **3.1 Directorio de clientes**
   - Objetivo: lista con búsqueda por nombre o teléfono, filtro por etiqueta, avatar con iniciales, talla habitual y última compra.
   - Archivos: `features/customers/pages/CustomersPage.tsx`, `components/CustomerRow.tsx`.
   - Listo: buscar por los últimos 4 dígitos encuentra al cliente; filtro "mayorista" funciona; botón WhatsApp por fila abre `wa.me`.
