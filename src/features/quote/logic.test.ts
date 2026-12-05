@@ -1,10 +1,20 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Customer } from "../../domain/schemas";
+import type { Customer, Variant } from "../../domain/schemas";
 import {
   addLine,
+  availableVariantsByColor,
+  buildDiscount,
   type DraftProduct,
   type DraftVariant,
+  defaultDueDate,
+  describeStockShortage,
+  dueDateToISO,
+  parseMoneyInput,
+  qtyInDraft,
   summarizeDraft,
+  toCreateOrderInput,
+  toQuoteMessageInput,
+  validateReservation,
 } from "./logic";
 import { useQuoteStore } from "./store";
 
@@ -129,5 +139,218 @@ describe("useQuoteStore", () => {
     expect(useQuoteStore.getState().lines[0]?.qty).toBe(3);
     st.setQty("v1", 0);
     expect(useQuoteStore.getState().lines).toHaveLength(0);
+  });
+});
+
+describe("4.2 · helpers de la pantalla", () => {
+  const variant = (
+    id: string,
+    size: string,
+    color: string,
+    stock: number,
+  ): Variant => ({ id, productId: "p1", size, color, stock });
+
+  it("availableVariantsByColor omite agotadas y ordena colores y tallas", () => {
+    const groups = availableVariantsByColor([
+      variant("1", "L", "Negro", 2),
+      variant("2", "S", "Negro", 1),
+      variant("3", "M", "Negro", 0),
+      variant("4", "M", "Azul", 3),
+      variant("5", "S", "Rojo", 0),
+    ]);
+    expect(groups.map((g) => g.color)).toEqual(["Azul", "Negro"]);
+    expect(groups[1].variants.map((x) => x.size)).toEqual(["S", "L"]);
+  });
+
+  it("qtyInDraft devuelve 0 si la variante no está", () => {
+    const lines = addLine([], jean, v("v1", 5), 2).lines;
+    expect(qtyInDraft(lines, "v1")).toBe(2);
+    expect(qtyInDraft(lines, "otra")).toBe(0);
+  });
+
+  it("parseMoneyInput acepta coma, vacío e inválidos sin negativos", () => {
+    expect(parseMoneyInput("12,50")).toBe(1250);
+    expect(parseMoneyInput("")).toBe(0);
+    expect(parseMoneyInput("abc")).toBe(0);
+    expect(parseMoneyInput("-5")).toBe(0);
+  });
+
+  it("buildDiscount: monto en centavos, % acotado a 100 y 0 = sin descuento", () => {
+    expect(buildDiscount("amount", "5")).toEqual({
+      type: "amount",
+      value: 500,
+    });
+    expect(buildDiscount("percent", "10")).toEqual({
+      type: "percent",
+      value: 10,
+    });
+    expect(buildDiscount("percent", "150")).toEqual({
+      type: "percent",
+      value: 100,
+    });
+    expect(buildDiscount("amount", "0")).toBeUndefined();
+    expect(buildDiscount("percent", "")).toBeUndefined();
+  });
+});
+
+describe("4.3 · toQuoteMessageInput", () => {
+  it("mapea líneas con precio mayorista, delivery, descuento y total del borrador", () => {
+    const lines = addLine([], jean, v("v1", 5), 3).lines;
+    const summary = summarizeDraft({
+      customer: null,
+      lines,
+      deliveryFee: 500,
+      discount: { type: "amount", value: 1000 },
+    });
+    const input = toQuoteMessageInput(
+      summary,
+      { name: "Ana Pérez" },
+      {
+        whatsappTemplate: "{items}",
+        storeName: "Tienda",
+        currency: "USD",
+        locale: "es",
+        reservationDays: 7,
+      },
+    );
+    expect(input.customerName).toBe("Ana Pérez");
+    expect(input.lines).toEqual([
+      {
+        name: "Jean",
+        size: "M",
+        color: "Azul",
+        qty: 3,
+        unitPrice: 7000,
+        lineTotal: 21000,
+      },
+    ]);
+    expect(input.deliveryFee).toBe(500);
+    expect(input.discount).toBe(1000);
+    expect(input.total).toBe(20500);
+  });
+});
+
+describe("4.4 · guardar como pedido", () => {
+  const NOW = new Date(2026, 11, 5, 10, 0, 0); // 5 dic 2026, hora local
+
+  it("defaultDueDate suma los días de apartado (local, YYYY-MM-DD)", () => {
+    expect(defaultDueDate(NOW, 7)).toBe("2026-12-12");
+    expect(defaultDueDate(new Date(2026, 11, 28), 7)).toBe("2027-01-04");
+  });
+
+  it("dueDateToISO es el final de ese día local", () => {
+    const d = new Date(dueDateToISO("2026-12-12"));
+    expect([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()]).toEqual([
+      2026, 11, 12, 23,
+    ]);
+  });
+
+  it("validateReservation: abono opcional, ≤ total; fecha no pasada", () => {
+    const ok = validateReservation({
+      total: 10000,
+      depositText: "",
+      dueDate: "2026-12-05",
+      now: NOW,
+    });
+    expect(ok).toEqual({ deposit: 0 });
+    expect(
+      validateReservation({
+        total: 10000,
+        depositText: "30,50",
+        dueDate: "2026-12-06",
+        now: NOW,
+      }),
+    ).toEqual({ deposit: 3050 });
+    expect(
+      validateReservation({
+        total: 10000,
+        depositText: "100",
+        dueDate: "2026-12-06",
+        now: NOW,
+      }).deposit,
+    ).toBe(10000); // igual al total es válido
+    expect(
+      validateReservation({
+        total: 10000,
+        depositText: "100,01",
+        dueDate: "2026-12-06",
+        now: NOW,
+      }).depositError,
+    ).toMatch(/superar/);
+    expect(
+      validateReservation({
+        total: 10000,
+        depositText: "abc",
+        dueDate: "2026-12-06",
+        now: NOW,
+      }).depositError,
+    ).toBeDefined();
+    expect(
+      validateReservation({
+        total: 10000,
+        depositText: "",
+        dueDate: "2026-12-04",
+        now: NOW,
+      }).dueDateError,
+    ).toMatch(/anterior/);
+    expect(
+      validateReservation({
+        total: 10000,
+        depositText: "",
+        dueDate: "",
+        now: NOW,
+      }).dueDateError,
+    ).toBeDefined();
+  });
+
+  it("toCreateOrderInput mapea cliente, ítems, delivery, descuento y modo", () => {
+    const lines = addLine([], jean, v("v1", 5), 2).lines;
+    const input = toCreateOrderInput(
+      {
+        customer: customer([]),
+        lines,
+        deliveryFee: 500,
+        discount: { type: "percent", value: 10 },
+        channel: "instagram",
+      },
+      "reserved",
+      {
+        dueDate: "2026-12-12T23:59:59.000Z",
+        initialPayment: { amount: 100, method: "efectivo" },
+      },
+    );
+    expect(input).toEqual({
+      customerId: "c1",
+      channel: "instagram",
+      items: [{ variantId: "v1", qty: 2 }],
+      deliveryFee: 500,
+      discount: { type: "percent", value: 10 },
+      status: "reserved",
+      dueDate: "2026-12-12T23:59:59.000Z",
+      initialPayment: { amount: 100, method: "efectivo" },
+    });
+    expect(
+      toCreateOrderInput(
+        { customer: null, lines, deliveryFee: 0, channel: "whatsapp" },
+        "quoted",
+      ).customerId,
+    ).toBeUndefined();
+  });
+
+  it("describeStockShortage nombra prenda, talla y color", () => {
+    const lines = addLine([], jean, v("v1", 5), 3).lines;
+    const msg = describeStockShortage(
+      [{ variantId: "v1", requested: 3, available: 1 }],
+      lines,
+    );
+    expect(msg).toBe(
+      "No hay stock suficiente. Jean (M, Azul): pediste 3 y quedan 1.",
+    );
+    expect(
+      describeStockShortage(
+        [{ variantId: "zz", requested: 1, available: 0 }],
+        lines,
+      ),
+    ).toContain("Una prenda");
   });
 });

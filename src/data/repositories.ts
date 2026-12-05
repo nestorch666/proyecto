@@ -26,8 +26,19 @@ export type CreateOrderInput = {
   items: { variantId: string; qty: number }[];
   deliveryFee?: number;
   discount?: DiscountInput;
-  /** Estado inicial; por defecto "quoted". */
-  status?: Extract<OrderStatus, "inquiry" | "quoted">;
+  /**
+   * Estado inicial; por defecto "quoted". Con "reserved" o "delivered" el pedido se
+   * crea y mueve el stock en una sola operación atómica (si no alcanza, no se crea nada
+   * y se lanza `OrderTransitionError`).
+   */
+  status?: Extract<
+    OrderStatus,
+    "inquiry" | "quoted" | "reserved" | "delivered"
+  >;
+  /** Solo "reserved": fecha límite (ISO); por defecto hoy + días de apartado de la tienda. */
+  dueDate?: string;
+  /** Abono inicial (no puede superar el total); lanza `InvalidPaymentError`. */
+  initialPayment?: PaymentInput;
 };
 
 export type PaymentInput = { amount: number; method: PaymentMethod };

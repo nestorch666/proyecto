@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildQuoteMessage,
+  buildWhatsAppUrl,
+  type QuoteMessageInput,
+} from "./whatsapp";
+
+const TEMPLATE =
+  "Hola {cliente} 👋 Te comparto tu cotización de {tienda}:\n{items}\nTotal: {total}\n{apartado}\n{pago}\n¿Te la aparto?";
+
+const base: QuoteMessageInput = {
+  template: TEMPLATE,
+  storeName: "Casa Urbana",
+  customerName: "Andrea Cruz",
+  lines: [
+    {
+      name: "Camisa de cuadros",
+      size: "M",
+      color: "Azul",
+      qty: 2,
+      unitPrice: 65000,
+      lineTotal: 130000,
+    },
+    {
+      name: "Jean & Co",
+      size: "30",
+      color: "Negro",
+      qty: 1,
+      unitPrice: 90000,
+      lineTotal: 90000,
+    },
+  ],
+  deliveryFee: 6000,
+  discount: 0,
+  total: 226000,
+  currency: "USD",
+  locale: "en-US",
+};
+
+describe("buildQuoteMessage", () => {
+  it("arma saludo, prendas con talla/color/cantidad/precio, delivery y total", () => {
+    const msg = buildQuoteMessage(base);
+    expect(msg).toContain("Hola Andrea 👋");
+    expect(msg).toContain("cotización de Casa Urbana");
+    expect(msg).toContain(
+      "• 2 × Camisa de cuadros (talla M, Azul) — $1,300.00",
+    );
+    expect(msg).toContain("• 1 × Jean & Co (talla 30, Negro) — $900.00");
+    expect(msg).toContain("Delivery: $60.00");
+    expect(msg).toContain("Total: *$2,260.00*");
+    expect(msg).not.toMatch(/\{\w+\}/);
+  });
+
+  it("incluye descuento solo si existe", () => {
+    expect(buildQuoteMessage(base)).not.toContain("Descuento");
+    const msg = buildQuoteMessage({ ...base, discount: 5000, total: 221000 });
+    expect(msg).toContain("Descuento: -$50.00");
+  });
+
+  it("agrega datos de apartado y de pago cuando están disponibles", () => {
+    const msg = buildQuoteMessage({
+      ...base,
+      reservationDays: 7,
+      paymentInfo: "Banpro 1234-5678\nA nombre de Casa Urbana",
+    });
+    expect(msg).toContain("Apartamos tus prendas por 7 días con un abono.");
+    expect(msg).toContain("Datos de pago:\nBanpro 1234-5678");
+    expect(buildQuoteMessage({ ...base, reservationDays: 1 })).toContain(
+      "por 1 día con",
+    );
+  });
+
+  it("sin cliente no deja espacios dobles en el saludo", () => {
+    const msg = buildQuoteMessage({ ...base, customerName: undefined });
+    expect(msg.startsWith("Hola 👋")).toBe(true);
+  });
+
+  it("sin apartado ni pago no deja líneas en blanco de más", () => {
+    const msg = buildQuoteMessage({ ...base, reservationDays: undefined });
+    expect(msg).not.toMatch(/\n\n/);
+    expect(msg.endsWith("Total: *$2,260.00*\n¿Te la aparto?")).toBe(true);
+  });
+
+  it("deja intactos los marcadores desconocidos", () => {
+    const msg = buildQuoteMessage({ ...base, template: "{otro} {tienda}" });
+    expect(msg).toBe("{otro} Casa Urbana");
+  });
+});
+
+describe("buildWhatsAppUrl", () => {
+  const text = "Hola María 👋 Camisa & Jean: ¿Te la aparto?\nTotal: 100%";
+
+  it("con cliente usa el teléfono normalizado a dígitos", () => {
+    const url = buildWhatsAppUrl("Hola", "+505 8888-1234");
+    expect(url).toBe("https://wa.me/50588881234?text=Hola");
+    expect(buildWhatsAppUrl("Hola", "8888 1234")).toBe(
+      "https://wa.me/50588881234?text=Hola",
+    );
+  });
+
+  it("sin cliente o con teléfono inválido abre sin número", () => {
+    expect(buildWhatsAppUrl("Hola")).toBe("https://wa.me/?text=Hola");
+    expect(buildWhatsAppUrl("Hola", null)).toBe("https://wa.me/?text=Hola");
+    expect(buildWhatsAppUrl("Hola", "abc")).toBe("https://wa.me/?text=Hola");
+  });
+
+  it("codifica acentos, emojis, & y saltos de línea; el texto vuelve intacto", () => {
+    const url = buildWhatsAppUrl(text, "+50588881234");
+    const encoded = url.split("?text=")[1];
+    expect(encoded).toContain("Mar%C3%ADa");
+    expect(encoded).toContain("%F0%9F%91%8B");
+    expect(encoded).toContain("Camisa%20%26%20Jean");
+    expect(encoded).toContain("%0A");
+    expect(encoded).toContain("100%25");
+    expect(encoded).not.toMatch(/[&\s]/);
+    expect(decodeURIComponent(encoded)).toBe(text);
+  });
+
+  it("no revienta con surrogates sueltos", () => {
+    expect(() => buildWhatsAppUrl("hola \uD83D")).not.toThrow();
+    expect(() =>
+      buildQuoteMessage({ ...base, storeName: "\uDC00" }),
+    ).not.toThrow();
+  });
+});

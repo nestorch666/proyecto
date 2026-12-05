@@ -6,6 +6,7 @@ import { CustomerDetailPage } from "../features/customers/pages/CustomerDetailPa
 import { CustomersPage } from "../features/customers/pages/CustomersPage";
 import { DashboardPage } from "../features/dashboard/pages/DashboardPage";
 import { UiKitPage } from "../features/dev/UiKitPage";
+import { OrderDetailPage } from "../features/orders/pages/OrderDetailPage";
 import { OrdersPage } from "../features/orders/pages/OrdersPage";
 import { QuotePage } from "../features/quote/pages/QuotePage";
 import { AppShell } from "./AppShell";
@@ -21,6 +22,7 @@ export const router = createBrowserRouter([
       { path: "catalogo/:productId/editar", element: <ProductFormPage /> },
       { path: "cotizar", element: <QuotePage /> },
       { path: "pedidos", element: <OrdersPage /> },
+      { path: "pedidos/:orderId", element: <OrderDetailPage /> },
       { path: "dev/ui", element: <UiKitPage /> },
       { path: "clientes", element: <CustomersPage /> },
       { path: "clientes/:customerId", element: <CustomerDetailPage /> },
