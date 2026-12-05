@@ -77,6 +77,7 @@ export function useAddPayment() {
     onSuccess: (_order, { orderId }) => {
       qc.invalidateQueries({ queryKey: orderKeys.all });
       qc.invalidateQueries({ queryKey: orderKeys.payments(orderId) });
+      qc.invalidateQueries({ queryKey: ["metrics"] });
     },
   });
 }

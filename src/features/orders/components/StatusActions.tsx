@@ -1,5 +1,5 @@
 import { MoreVertical } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BottomSheet } from "../../../components/ui/BottomSheet";
 import { Button } from "../../../components/ui/Button";
 import { IconButton } from "../../../components/ui/IconButton";
@@ -17,6 +17,9 @@ import {
 
 type Props = {
   order: Order;
+  /** Movimiento pendiente de confirmar; lo controla la página para abrirlo desde otros botones. */
+  target: OrderStatus | null;
+  onTargetChange: (target: OrderStatus | null) => void;
   hasCustomer: boolean;
   reservationDays: number;
 };
@@ -35,21 +38,31 @@ function errorMessage(err: unknown, order: Order): string {
  * Botón principal "Mover a <siguiente>" + menú "Más acciones" (saltos y cancelar).
  * Todo cambio pasa por una confirmación que explica qué pasa con el stock.
  */
-export function StatusActions({ order, hasCustomer, reservationDays }: Props) {
+export function StatusActions({
+  order,
+  target,
+  onTargetChange,
+  hasCustomer,
+  reservationDays,
+}: Props) {
   const toast = useToast();
   const transition = useTransitionOrder();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [target, setTarget] = useState<OrderStatus | null>(null);
   const [error, setError] = useState<string>();
+
+  // Un error de un intento anterior no debe verse al abrir otra confirmación.
+  useEffect(() => {
+    void target;
+    setError(undefined);
+  }, [target]);
 
   const next = nextStatus(order.status);
   const others = otherTransitions(order.status);
   if (!next && others.length === 0) return null; // entregado / cancelado
 
   const ask = (to: OrderStatus) => {
-    setError(undefined);
     setMenuOpen(false);
-    setTarget(to);
+    onTargetChange(to);
   };
 
   const confirm = () => {
@@ -63,7 +76,7 @@ export function StatusActions({ order, hasCustomer, reservationDays }: Props) {
               ? `Pedido ${order.number} cancelado`
               : `Pedido ${order.number}: ${ORDER_STATUS_LABELS[target]}`,
           );
-          setTarget(null);
+          onTargetChange(null);
         },
         onError: (err) => setError(errorMessage(err, order)),
       },
@@ -121,7 +134,7 @@ export function StatusActions({ order, hasCustomer, reservationDays }: Props) {
 
       <BottomSheet
         open={target !== null}
-        onClose={() => setTarget(null)}
+        onClose={() => onTargetChange(null)}
         title={copy?.title ?? "Confirmar"}
       >
         {copy && (
@@ -156,7 +169,7 @@ export function StatusActions({ order, hasCustomer, reservationDays }: Props) {
               fullWidth
               variant="ghost"
               disabled={transition.isPending}
-              onClick={() => setTarget(null)}
+              onClick={() => onTargetChange(null)}
             >
               {copy.danger ? "No, volver" : "Ahora no"}
             </Button>

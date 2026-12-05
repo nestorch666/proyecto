@@ -10,6 +10,7 @@ import type {
 } from "../../domain/schemas";
 import { formatDate } from "../../lib/format";
 import type { OrderMessageInput } from "../../lib/whatsapp";
+import { parseMoneyInput } from "../quote/logic";
 
 /** Estados que tienen pestaña en el embudo (los cancelados quedan fuera). */
 export const FUNNEL_STATUSES = [
@@ -108,12 +109,62 @@ export function summarizeItems(
   return rest > 0 ? `${shown.join(", ")} +${rest} más` : shown.join(", ");
 }
 
-/** Un apartado está vencido si su fecha límite ya pasó (no si vence hoy). */
+const startOfDay = (d: Date) =>
+  new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/**
+ * Días de calendario (zona del dispositivo) entre hoy y la fecha límite:
+ * 0 = vence hoy, negativo = ya venció. Se compara por día, no por hora.
+ */
+export function daysUntilDue(dueDate: string, now: Date = new Date()): number {
+  return Math.round(
+    (startOfDay(new Date(dueDate)) - startOfDay(now)) / 86_400_000,
+  );
+}
+
+/** Vencido = su día límite ya pasó (el mismo día todavía está vigente). */
 export function isOverdue(
   dueDate: string | undefined,
   now: Date = new Date(),
 ): boolean {
-  return dueDate !== undefined && new Date(dueDate).getTime() < now.getTime();
+  return dueDate !== undefined && daysUntilDue(dueDate, now) < 0;
+}
+
+export type DueState = {
+  days: number;
+  overdue: boolean;
+  /** "Vence hoy", "Vence mañana", "Vence en 5 días", "Vencido hace 2 días". */
+  label: string;
+  tone: "danger" | "warning" | "neutral";
+};
+
+const plural = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
+
+/** Estado de vencimiento de un apartado; `undefined` si no tiene fecha límite. */
+export function dueState(
+  dueDate: string | undefined,
+  now: Date = new Date(),
+): DueState | undefined {
+  if (dueDate === undefined) return undefined;
+  const days = daysUntilDue(dueDate, now);
+  if (days < 0) {
+    return {
+      days,
+      overdue: true,
+      label: `Vencido hace ${plural(-days)}`,
+      tone: "danger",
+    };
+  }
+  if (days === 0)
+    return { days, overdue: false, label: "Vence hoy", tone: "warning" };
+  if (days === 1)
+    return { days, overdue: false, label: "Vence mañana", tone: "warning" };
+  return {
+    days,
+    overdue: false,
+    label: `Vence en ${plural(days)}`,
+    tone: days <= 2 ? "warning" : "neutral",
+  };
 }
 
 // ------------------------------------------------ 5.2 · detalle y transiciones
@@ -276,4 +327,53 @@ export function toOrderMessageInput(
     currency: settings.currency,
     locale: settings.locale,
   };
+}
+
+// ------------------------------------------------ 5.3 · abonos y seguimiento
+
+/** Solo un apartado con saldo recibe abonos (entregado ya está pagado; cancelado no cobra). */
+export function canReceivePayment(
+  order: Pick<Order, "status" | "total" | "paidAmount">,
+): boolean {
+  return order.status === "reserved" && orderBalance(order) > 0;
+}
+
+/** Apartado pagado por completo: toca sugerir "Marcar como entregado". */
+export function isFullyPaidReservation(
+  order: Pick<Order, "status" | "total" | "paidAmount">,
+): boolean {
+  return order.status === "reserved" && orderBalance(order) === 0;
+}
+
+/** El recordatorio necesita saldo por cobrar y a quién escribirle. */
+export function canRemindPayment(
+  order: Pick<Order, "status" | "total" | "paidAmount">,
+  hasCustomer: boolean,
+): boolean {
+  return hasCustomer && canReceivePayment(order);
+}
+
+export type PaymentCheck = {
+  /** Monto en centavos (0 si el texto no es válido). */
+  amount: number;
+  error?: string;
+};
+
+/** Valida el abono: mayor a 0 y sin superar el saldo pendiente. */
+export function validatePayment(
+  amountText: string,
+  balance: number,
+): PaymentCheck {
+  const amount = parseMoneyInput(amountText);
+  if (balance <= 0) return { amount, error: "Este pedido ya está pagado" };
+  if (amount <= 0) return { amount, error: "Escribe un monto mayor a 0" };
+  if (amount > balance) {
+    return { amount, error: "El abono no puede superar el saldo" };
+  }
+  return { amount };
+}
+
+/** Centavos a texto de campo numérico ("640" → "6.4"). */
+export function centsToInput(cents: number): string {
+  return cents > 0 ? String(cents / 100) : "";
 }

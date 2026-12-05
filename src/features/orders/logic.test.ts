@@ -4,9 +4,15 @@ import { createSeed } from "../../data/mock/seed";
 import { canTransition } from "../../domain/orderStatus";
 import type { OrderStatus } from "../../domain/schemas";
 import {
+  canReceivePayment,
+  canRemindPayment,
+  centsToInput,
+  daysUntilDue,
   describeOrderShortage,
   describeTransition,
+  dueState,
   groupByStatus,
+  isFullyPaidReservation,
   isOverdue,
   itemsSubtotal,
   nextStatus,
@@ -19,6 +25,7 @@ import {
   summarizeFunnel,
   summarizeItems,
   toOrderMessageInput,
+  validatePayment,
 } from "./logic";
 
 const NOW = new Date("2026-12-04T15:00:00.000Z");
@@ -117,9 +124,13 @@ describe("helpers", () => {
   it("orderBalance y isOverdue", () => {
     expect(orderBalance({ total: 1000, paidAmount: 400 })).toBe(600);
     expect(orderBalance({ total: 1000, paidAmount: 1000 })).toBe(0);
-    expect(isOverdue("2026-12-03T23:59:59.000Z", NOW)).toBe(true);
-    expect(isOverdue("2026-12-05T23:59:59.000Z", NOW)).toBe(false);
-    expect(isOverdue(undefined, NOW)).toBe(false);
+    const local = new Date(2026, 11, 4, 15, 0); // 4 dic, 15:00 hora local
+    const at = (day: number, h = 12) =>
+      new Date(2026, 11, day, h).toISOString();
+    expect(isOverdue(at(3, 23), local)).toBe(true);
+    expect(isOverdue(at(4, 9), local)).toBe(false); // hoy, aunque la hora ya pasó
+    expect(isOverdue(at(5), local)).toBe(false);
+    expect(isOverdue(undefined, local)).toBe(false);
   });
 });
 
@@ -251,5 +262,90 @@ describe("5.2 · transiciones desde la UI", () => {
     expect(msg.lines).toHaveLength(order.items.length);
     expect(msg.total).toBe(order.total);
     expect(msg.dueDate).toBe(order.dueDate);
+  });
+});
+
+describe("5.3 · seguimiento de apartados", () => {
+  const now = new Date(2026, 11, 4, 15, 0);
+  const due = (day: number, h = 23) =>
+    new Date(2026, 11, day, h, 59).toISOString();
+
+  it("daysUntilDue cuenta días de calendario, no horas", () => {
+    expect(daysUntilDue(due(4, 8), now)).toBe(0);
+    expect(daysUntilDue(due(5, 0), now)).toBe(1);
+    expect(daysUntilDue(due(11), now)).toBe(7);
+    expect(daysUntilDue(due(1), now)).toBe(-3);
+  });
+
+  it("dueState: etiqueta y tono por cercanía", () => {
+    expect(dueState(undefined, now)).toBeUndefined();
+    expect(dueState(due(4), now)).toMatchObject({
+      label: "Vence hoy",
+      tone: "warning",
+      overdue: false,
+    });
+    expect(dueState(due(5), now)).toMatchObject({
+      label: "Vence mañana",
+      tone: "warning",
+    });
+    expect(dueState(due(6), now)).toMatchObject({
+      label: "Vence en 2 días",
+      tone: "warning",
+    });
+    expect(dueState(due(11), now)).toMatchObject({
+      label: "Vence en 7 días",
+      tone: "neutral",
+    });
+    expect(dueState(due(3), now)).toMatchObject({
+      label: "Vencido hace 1 día",
+      tone: "danger",
+      overdue: true,
+    });
+    expect(dueState(due(1), now)).toMatchObject({
+      label: "Vencido hace 3 días",
+      overdue: true,
+    });
+  });
+
+  it("validatePayment: > 0, ≤ saldo (igual al saldo es válido)", () => {
+    expect(validatePayment("20", 10000)).toEqual({ amount: 2000 });
+    expect(validatePayment("100", 10000)).toEqual({ amount: 10000 });
+    expect(validatePayment("100,01", 10000).error).toBe(
+      "El abono no puede superar el saldo",
+    );
+    expect(validatePayment("", 10000).error).toBe("Escribe un monto mayor a 0");
+    expect(validatePayment("0", 10000).error).toBe(
+      "Escribe un monto mayor a 0",
+    );
+    expect(validatePayment("abc", 10000).error).toBe(
+      "Escribe un monto mayor a 0",
+    );
+    expect(validatePayment("5", 0).error).toBe("Este pedido ya está pagado");
+  });
+
+  it("centsToInput ida y vuelta con validatePayment", () => {
+    expect(centsToInput(64000)).toBe("640");
+    expect(centsToInput(1050)).toBe("10.5");
+    expect(centsToInput(0)).toBe("");
+    expect(validatePayment(centsToInput(1050), 1050)).toEqual({ amount: 1050 });
+  });
+
+  it("quién puede abonar, recordar y ser entregado", () => {
+    const res = { status: "reserved" as const, total: 1000, paidAmount: 400 };
+    expect(canReceivePayment(res)).toBe(true);
+    expect(canReceivePayment({ ...res, paidAmount: 1000 })).toBe(false);
+    expect(canReceivePayment({ ...res, status: "quoted" })).toBe(false);
+    expect(
+      canReceivePayment({ ...res, status: "delivered", paidAmount: 0 }),
+    ).toBe(false);
+    expect(canReceivePayment({ ...res, status: "cancelled" })).toBe(false);
+    expect(canRemindPayment(res, true)).toBe(true);
+    expect(canRemindPayment(res, false)).toBe(false);
+    expect(canRemindPayment({ ...res, paidAmount: 1000 }, true)).toBe(false);
+    expect(isFullyPaidReservation({ ...res, paidAmount: 1000 })).toBe(true);
+    expect(isFullyPaidReservation(res)).toBe(false);
+    expect(
+      isFullyPaidReservation({ ...res, status: "quoted", paidAmount: 1000 }),
+    ).toBe(false);
   });
 });

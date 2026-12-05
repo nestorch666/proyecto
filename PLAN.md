@@ -114,7 +114,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `features/orders/pages/OrderDetailPage.tsx`, `components/StatusActions.tsx`.
   - Listo: cada transición del §6 funciona desde la UI con confirmación; error de stock insuficiente se muestra claro; cancelar un apartado devuelve stock.
 
-- [ ] **5.3 Abonos y seguimiento de apartados**
+- [x] **5.3 Abonos y seguimiento de apartados**
   - Objetivo: registrar abonos (monto, método), saldo pendiente, fecha límite con badge "Vence hoy / Vencido"; botón "Recordar pago" que genera mensaje de cobro por WhatsApp; al completar el pago sugerir "Marcar entregado".
   - Archivos: `features/orders/components/PaymentSheet.tsx`, `components/ReservationStatus.tsx`, `lib/whatsapp.ts` (plantilla de cobro) + test.
   - Listo: abono no puede exceder el saldo; el saldo se actualiza en detalle, tarjeta y ficha del cliente.

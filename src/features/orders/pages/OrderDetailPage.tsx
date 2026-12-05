@@ -1,4 +1,5 @@
 import { ArrowLeft, MessageCircle } from "lucide-react";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
@@ -11,15 +12,22 @@ import {
   ORDER_STATUS_LABELS,
   PAYMENT_METHOD_LABELS,
 } from "../../../domain/labels";
-import type { Order, Payment } from "../../../domain/schemas";
-import { formatDate, formatDateTime } from "../../../lib/format";
-import { buildOrderMessage, buildWhatsAppUrl } from "../../../lib/whatsapp";
+import type { Order, OrderStatus, Payment } from "../../../domain/schemas";
+import { formatDateTime } from "../../../lib/format";
+import {
+  buildOrderMessage,
+  buildPaymentReminder,
+  buildWhatsAppUrl,
+} from "../../../lib/whatsapp";
 import { useCustomer } from "../../customers/hooks";
 import { useSettings } from "../../settings/hooks";
+import { PaymentSheet } from "../components/PaymentSheet";
+import { ReservationStatus } from "../components/ReservationStatus";
 import { StatusActions } from "../components/StatusActions";
 import { useOrder, useOrderPayments } from "../hooks";
 import {
-  isOverdue,
+  canRemindPayment,
+  dueState,
   itemsSubtotal,
   ORDER_STATUS_TONE,
   orderBalance,
@@ -36,6 +44,8 @@ export function OrderDetailPage() {
   const payments = useOrderPayments(orderId);
   const customer = useCustomer(order.data?.customerId);
   const settings = useSettings();
+  const [payOpen, setPayOpen] = useState(false);
+  const [target, setTarget] = useState<OrderStatus | null>(null);
   const money: MoneyOpts = {
     currency: settings.data?.currency,
     locale: settings.data?.locale,
@@ -75,6 +85,26 @@ export function OrderDetailPage() {
         )
       : undefined;
 
+  const reminderHref =
+    settings.data &&
+    !customerLoading &&
+    canRemindPayment(o, Boolean(o.customerId))
+      ? buildWhatsAppUrl(
+          buildPaymentReminder({
+            orderNumber: o.number,
+            storeName: settings.data.storeName,
+            customerName: customer.data?.name,
+            total: o.total,
+            paidAmount: o.paidAmount,
+            dueDate: o.dueDate,
+            overdue: dueState(o.dueDate)?.overdue,
+            currency: settings.data.currency,
+            locale: settings.data.locale,
+          }),
+          customer.data?.phone,
+        )
+      : undefined;
+
   return (
     <article className="flex flex-col gap-4">
       <div className="flex items-center gap-1">
@@ -101,6 +131,13 @@ export function OrderDetailPage() {
         · {ORDER_CHANNEL_LABELS[o.channel]}
       </p>
 
+      <ReservationStatus
+        order={o}
+        {...money}
+        onRegisterPayment={() => setPayOpen(true)}
+        onMarkDelivered={() => setTarget("delivered")}
+        reminderHref={reminderHref}
+      />
       <Items order={o} {...money} />
       <Totals order={o} {...money} />
       <PaymentsList
@@ -125,8 +162,17 @@ export function OrderDetailPage() {
         </a>
       )}
 
+      <PaymentSheet
+        open={payOpen}
+        onClose={() => setPayOpen(false)}
+        order={o}
+        {...money}
+      />
+
       <StatusActions
         order={o}
+        target={target}
+        onTargetChange={setTarget}
         hasCustomer={Boolean(o.customerId)}
         reservationDays={settings.data?.reservationDays ?? 7}
       />
@@ -192,19 +238,6 @@ function Totals({ order, currency, locale }: { order: Order } & MoneyOpts) {
       {row("Total", order.total, true)}
       {showPayment && row("Pagado", order.paidAmount)}
       {showPayment && row("Saldo", balance)}
-      {order.status === "reserved" && order.dueDate && (
-        <div className="flex justify-between">
-          <dt className="text-neutral-600">Fecha límite</dt>
-          <dd
-            className={
-              isOverdue(order.dueDate) ? "font-semibold text-red-700" : ""
-            }
-          >
-            {formatDate(order.dueDate)}
-            {isOverdue(order.dueDate) && " · vencido"}
-          </dd>
-        </div>
-      )}
     </dl>
   );
 }

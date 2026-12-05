@@ -160,3 +160,46 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   if (input.status === "delivered") parts.push("¡Gracias por tu compra! 🙌");
   return wellFormed(parts.join("\n"));
 }
+
+export type PaymentReminderInput = {
+  /** Ej. "#0042". */
+  orderNumber: string;
+  storeName: string;
+  customerName?: string;
+  total: number;
+  paidAmount: number;
+  /** ISO de la fecha límite del apartado. */
+  dueDate?: string;
+  /** El apartado ya venció: el cierre es más firme (siempre cordial). */
+  overdue?: boolean;
+  /** Datos de pago de la tienda; si faltan, no se incluyen. */
+  paymentInfo?: string;
+  currency: string;
+  locale: string;
+};
+
+/** Mensaje de cobro de un apartado con saldo pendiente. */
+export function buildPaymentReminder(input: PaymentReminderInput): string {
+  const money = (cents: number) =>
+    formatMoney(cents, { currency: input.currency, locale: input.locale });
+  const name = input.customerName ? firstName(input.customerName) : "";
+  const balance = Math.max(0, input.total - input.paidAmount);
+  const due = input.dueDate ? formatDate(input.dueDate) : undefined;
+
+  const parts = [
+    `Hola${name ? ` ${name}` : ""} 👋 Te escribimos de ${input.storeName} por tu apartado ${input.orderNumber}.`,
+    `Total: ${money(input.total)} · Pagado: ${money(input.paidAmount)}`,
+    `Saldo pendiente: *${money(balance)}*`,
+  ];
+  if (input.overdue && due) {
+    parts.push(
+      `Tu apartado venció el ${due}. ¿Lo regularizamos? Si no, tendremos que liberar las prendas.`,
+    );
+  } else {
+    if (due) parts.push(`Fecha límite: ${due}.`);
+    parts.push("¿Cuándo puedes completar tu pago? 🙌");
+  }
+  const info = input.paymentInfo?.trim();
+  if (info) parts.push(`Datos de pago:\n${info}`);
+  return wellFormed(parts.join("\n"));
+}

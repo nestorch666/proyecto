@@ -4,7 +4,7 @@ import { Money } from "../../../components/ui/Money";
 import { formatMoney } from "../../../domain/money";
 import type { Order } from "../../../domain/schemas";
 import { formatDate, timeAgo } from "../../../lib/format";
-import { isOverdue, orderBalance, summarizeItems } from "../logic";
+import { dueState, orderBalance, summarizeItems } from "../logic";
 import { orderPath } from "../paths";
 
 type Props = {
@@ -24,7 +24,7 @@ export function OrderCard({ order, customerName, currency, locale }: Props) {
   };
   const reserved = order.status === "reserved";
   const balance = orderBalance(order);
-  const overdue = reserved && isOverdue(order.dueDate);
+  const due = reserved ? dueState(order.dueDate) : undefined;
 
   return (
     <li>
@@ -59,10 +59,13 @@ export function OrderCard({ order, customerName, currency, locale }: Props) {
               ) : (
                 <Badge tone="success">Pagado</Badge>
               )}
-              {order.dueDate && (
-                <Badge tone={overdue ? "danger" : "neutral"}>
-                  {overdue ? "Venció" : "Vence"} {formatDate(order.dueDate)}
-                </Badge>
+              {due && order.dueDate && (
+                <>
+                  <Badge tone={due.tone}>{due.label}</Badge>
+                  <span className="text-neutral-600">
+                    {formatDate(order.dueDate)}
+                  </span>
+                </>
               )}
             </span>
           )}
