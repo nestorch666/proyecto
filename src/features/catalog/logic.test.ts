@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { ProductWithVariants } from "../../data";
+import type { Variant } from "../../domain/schemas";
 import {
   availableSizes,
+  buildVariantMatrix,
+  colorSwatch,
   compareSizes,
   EMPTY_FILTERS,
   filterProducts,
+  generateVariants,
   summarizeProduct,
+  totalStock,
+  validateProductForm,
 } from "./logic";
 
 const mk = (
@@ -117,5 +123,108 @@ describe("tallas", () => {
   });
   it("lista solo tallas con stock", () => {
     expect(availableSizes(items)).toEqual(["28", "30", "32"]);
+  });
+});
+
+const mkVariant = (size: string, color: string, stock: number): Variant => ({
+  id: `${size}-${color}`,
+  productId: "p",
+  size,
+  color,
+  stock,
+});
+
+describe("buildVariantMatrix", () => {
+  const m = buildVariantMatrix([
+    mkVariant("M", "Negro", 2),
+    mkVariant("S", "Negro", 0),
+    mkVariant("S", "Azul", 4),
+  ]);
+  it("deduplica y ordena ejes", () => {
+    expect(m.sizes).toEqual(["S", "M"]);
+    expect(m.colors).toEqual(["Azul", "Negro"]);
+  });
+  it("devuelve celdas y undefined si no existe", () => {
+    expect(m.cell("S", "Azul")?.stock).toBe(4);
+    expect(m.cell("M", "Azul")).toBeUndefined();
+  });
+});
+
+describe("totalStock / colorSwatch", () => {
+  it("suma stock", () => {
+    expect(totalStock([mkVariant("S", "A", 2), mkVariant("M", "A", 3)])).toBe(
+      5,
+    );
+  });
+  it("resuelve colores conocidos sin importar mayúsculas", () => {
+    expect(colorSwatch("Negro")).toBe("#171717");
+    expect(colorSwatch("Floral")).toBeNull();
+  });
+});
+
+describe("generateVariants", () => {
+  let n = 0;
+  const newId = () => `n${++n}`;
+  it("3 tallas × 2 colores genera 6 variantes con stock inicial", () => {
+    const r = generateVariants({
+      productId: "p",
+      sizes: ["S", "M", "L"],
+      colors: ["Negro", "Blanco"],
+      initialStock: 4,
+      newId,
+    });
+    expect(r).toHaveLength(6);
+    expect(r.every((x) => x.stock === 4 && x.productId === "p")).toBe(true);
+  });
+  it("conserva existentes (id y stock) y no duplica", () => {
+    const existing = [mkVariant("S", "Negro", 9)];
+    const r = generateVariants({
+      productId: "p",
+      sizes: ["S", "M"],
+      colors: ["Negro"],
+      initialStock: 1,
+      existing,
+      newId,
+    });
+    expect(r).toHaveLength(2);
+    expect(r.find((x) => x.size === "S")).toBe(existing[0]);
+    expect(r.find((x) => x.size === "M")?.stock).toBe(1);
+  });
+  it("descarta combinaciones deseleccionadas", () => {
+    const r = generateVariants({
+      productId: "p",
+      sizes: ["S"],
+      colors: ["Negro"],
+      existing: [mkVariant("S", "Negro", 2), mkVariant("M", "Negro", 2)],
+    });
+    expect(r).toHaveLength(1);
+  });
+});
+
+describe("validateProductForm", () => {
+  const ok = {
+    name: "Blusa lino",
+    category: "Blusas",
+    price: "12,50",
+    wholesalePrice: "",
+  };
+  it("acepta datos válidos y convierte a centavos", () => {
+    const r = validateProductForm(ok, [mkVariant("S", "Negro", 1)]);
+    expect(r.ok && r.product.price).toBe(1250);
+  });
+  it("devuelve mensajes en español", () => {
+    const r = validateProductForm({ ...ok, name: " ", price: "" }, []);
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.errors.name).toBe("Escribe el nombre");
+      expect(r.errors.price).toBe("Escribe el precio");
+      expect(r.errors.variants).toMatch(/talla y un color/);
+    }
+  });
+  it("rechaza precio inválido", () => {
+    const r = validateProductForm({ ...ok, wholesalePrice: "abc" }, [
+      mkVariant("S", "A", 1),
+    ]);
+    expect(!r.ok && r.errors.wholesalePrice).toBe("Precio inválido");
   });
 });
