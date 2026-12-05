@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Customer } from "../../domain/schemas";
+import type { Customer, Variant } from "../../domain/schemas";
 import {
   addLine,
+  availableVariantsByColor,
+  buildDiscount,
   type DraftProduct,
   type DraftVariant,
+  parseMoneyInput,
+  qtyInDraft,
   summarizeDraft,
 } from "./logic";
 import { useQuoteStore } from "./store";
@@ -129,5 +133,56 @@ describe("useQuoteStore", () => {
     expect(useQuoteStore.getState().lines[0]?.qty).toBe(3);
     st.setQty("v1", 0);
     expect(useQuoteStore.getState().lines).toHaveLength(0);
+  });
+});
+
+describe("4.2 · helpers de la pantalla", () => {
+  const variant = (
+    id: string,
+    size: string,
+    color: string,
+    stock: number,
+  ): Variant => ({ id, productId: "p1", size, color, stock });
+
+  it("availableVariantsByColor omite agotadas y ordena colores y tallas", () => {
+    const groups = availableVariantsByColor([
+      variant("1", "L", "Negro", 2),
+      variant("2", "S", "Negro", 1),
+      variant("3", "M", "Negro", 0),
+      variant("4", "M", "Azul", 3),
+      variant("5", "S", "Rojo", 0),
+    ]);
+    expect(groups.map((g) => g.color)).toEqual(["Azul", "Negro"]);
+    expect(groups[1].variants.map((x) => x.size)).toEqual(["S", "L"]);
+  });
+
+  it("qtyInDraft devuelve 0 si la variante no está", () => {
+    const lines = addLine([], jean, v("v1", 5), 2).lines;
+    expect(qtyInDraft(lines, "v1")).toBe(2);
+    expect(qtyInDraft(lines, "otra")).toBe(0);
+  });
+
+  it("parseMoneyInput acepta coma, vacío e inválidos sin negativos", () => {
+    expect(parseMoneyInput("12,50")).toBe(1250);
+    expect(parseMoneyInput("")).toBe(0);
+    expect(parseMoneyInput("abc")).toBe(0);
+    expect(parseMoneyInput("-5")).toBe(0);
+  });
+
+  it("buildDiscount: monto en centavos, % acotado a 100 y 0 = sin descuento", () => {
+    expect(buildDiscount("amount", "5")).toEqual({
+      type: "amount",
+      value: 500,
+    });
+    expect(buildDiscount("percent", "10")).toEqual({
+      type: "percent",
+      value: 10,
+    });
+    expect(buildDiscount("percent", "150")).toEqual({
+      type: "percent",
+      value: 100,
+    });
+    expect(buildDiscount("amount", "0")).toBeUndefined();
+    expect(buildDiscount("percent", "")).toBeUndefined();
   });
 });

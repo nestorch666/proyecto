@@ -1,3 +1,4 @@
+import { toCents } from "../../domain/money";
 import {
   computePricing,
   DEFAULT_PRICING_RULES,
@@ -14,6 +15,7 @@ import type {
   Product,
   Variant,
 } from "../../domain/schemas";
+import { compareSizes } from "../catalog/logic";
 
 /** Datos mínimos de la prenda para cotizar (copia al momento de agregarla). */
 export type DraftProduct = Pick<
@@ -114,4 +116,63 @@ export function summarizeDraft(
     discount: draft.discount,
   });
   return { lines, qty, wholesale, pricing };
+}
+
+// ---------------------------------------------------------------- 4.2 · UI
+
+export type ColorGroup = { color: string; variants: Variant[] };
+
+/**
+ * Variantes con stock agrupadas por color (colores en orden alfabético y tallas
+ * en orden natural). Las agotadas no se incluyen: al cotizar solo se ofrece lo disponible.
+ */
+export function availableVariantsByColor(
+  variants: readonly Variant[],
+): ColorGroup[] {
+  const groups = new Map<string, Variant[]>();
+  for (const v of variants) {
+    if (v.stock < 1) continue;
+    groups.set(v.color, [...(groups.get(v.color) ?? []), v]);
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b, "es"))
+    .map(([color, list]) => ({
+      color,
+      variants: [...list].sort((a, b) => compareSizes(a.size, b.size)),
+    }));
+}
+
+/** Unidades de una variante ya presentes en el borrador. */
+export function qtyInDraft(
+  lines: readonly DraftLine[],
+  variantId: string,
+): number {
+  return lines.find((l) => l.variant.id === variantId)?.qty ?? 0;
+}
+
+/**
+ * Texto de un campo de monto (ej. "12,50") a centavos. Vacío o inválido → 0;
+ * nunca negativo.
+ */
+export function parseMoneyInput(text: string): number {
+  if (text.trim() === "") return 0;
+  try {
+    return Math.max(0, toCents(text));
+  } catch {
+    return 0;
+  }
+}
+
+/** Valor del campo de descuento (monto o %) a `DiscountInput`; 0 → sin descuento. */
+export function buildDiscount(
+  type: DiscountInput["type"],
+  text: string,
+): DiscountInput | undefined {
+  if (type === "percent") {
+    const n = Number(text.trim().replace(",", "."));
+    if (!Number.isFinite(n) || n <= 0) return undefined;
+    return { type, value: Math.min(100, n) };
+  }
+  const cents = parseMoneyInput(text);
+  return cents > 0 ? { type, value: cents } : undefined;
 }

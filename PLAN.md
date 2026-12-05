@@ -87,7 +87,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `features/quote/store.ts`, `features/quote/logic.ts` + tests.
   - Listo: tests: agregar misma variante suma qty; no permite qty > stock; cambiar a cliente mayorista recalcula precios; total = subtotal − descuento + delivery.
 
-- [ ] **4.2 Pantalla del cotizador**
+- [x] **4.2 Pantalla del cotizador**
   - Objetivo: selector de cliente (buscar o crear con `CustomerSheet`), buscador de prendas → sheet de talla/color (solo disponibles, talla habitual del cliente resaltada) → resumen editable con Stepper, delivery y descuento; total sticky abajo.
   - Archivos: `features/quote/pages/QuotePage.tsx`, `components/ProductPicker.tsx`, `components/VariantPicker.tsx`, `components/QuoteSummary.tsx`.
   - Listo: armar cotización de 2 prendas para cliente existente en ≤ 8 toques (contarlos y anotarlo en el commit).
