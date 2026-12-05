@@ -82,7 +82,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 
 ### Fase 4 · Cotizador rápido (corazón del producto)
 
-- [ ] **4.1 Estado del borrador de cotización**
+- [x] **4.1 Estado del borrador de cotización**
   - Objetivo: store zustand del borrador: cliente, ítems (variante, qty), delivery, descuento, canal; precios mayoristas automáticos si el cliente es mayorista; usa `domain/pricing`.
   - Archivos: `features/quote/store.ts`, `features/quote/logic.ts` + tests.
   - Listo: tests: agregar misma variante suma qty; no permite qty > stock; cambiar a cliente mayorista recalcula precios; total = subtotal − descuento + delivery.
