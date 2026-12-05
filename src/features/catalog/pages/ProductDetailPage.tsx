@@ -13,7 +13,7 @@ import { useProduct, useUpdateStock } from "../hooks";
 import { totalStock } from "../logic";
 
 export function ProductDetailPage() {
-  const { id } = useParams();
+  const { productId: id } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
   const { data, isLoading, isError } = useProduct(id);
