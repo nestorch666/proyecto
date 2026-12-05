@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildOrderMessage,
   buildQuoteMessage,
   buildWhatsAppUrl,
+  type OrderMessageInput,
   type QuoteMessageInput,
 } from "./whatsapp";
 
@@ -121,5 +123,51 @@ describe("buildWhatsAppUrl", () => {
     expect(() =>
       buildQuoteMessage({ ...base, storeName: "\uDC00" }),
     ).not.toThrow();
+  });
+});
+
+describe("buildOrderMessage", () => {
+  const order: OrderMessageInput = {
+    orderNumber: "#0042",
+    status: "reserved",
+    storeName: "Casa Urbana",
+    customerName: "Andrea Cruz",
+    lines: base.lines,
+    deliveryFee: 6000,
+    discount: 0,
+    total: 226000,
+    paidAmount: 100000,
+    dueDate: "2026-12-12T23:59:59.000Z",
+    currency: "USD",
+    locale: "en-US",
+  };
+
+  it("apartado: prendas, total, pagado, saldo y fecha límite", () => {
+    const msg = buildOrderMessage(order);
+    expect(msg).toContain("Hola Andrea 👋");
+    expect(msg).toContain("pedido #0042 de Casa Urbana");
+    expect(msg).toContain(
+      "• 2 × Camisa de cuadros (talla M, Azul) — $1,300.00",
+    );
+    expect(msg).toContain("Delivery: $60.00");
+    expect(msg).toContain("Total: *$2,260.00*");
+    expect(msg).toContain("Pagado: $1,000.00");
+    expect(msg).toContain("Saldo: *$1,260.00*");
+    expect(msg).toContain("Fecha límite: 12 dic 2026");
+  });
+
+  it("otros estados no muestran pagos; entregado agradece", () => {
+    const quoted = buildOrderMessage({ ...order, status: "quoted" });
+    expect(quoted).not.toContain("Saldo");
+    expect(quoted).not.toContain("Fecha límite");
+    expect(buildOrderMessage({ ...order, status: "delivered" })).toContain(
+      "¡Gracias por tu compra!",
+    );
+  });
+
+  it("sin cliente no deja espacios dobles y el enlace se arma sin número", () => {
+    const msg = buildOrderMessage({ ...order, customerName: undefined });
+    expect(msg.startsWith("Hola 👋")).toBe(true);
+    expect(buildWhatsAppUrl(msg)).toMatch(/^https:\/\/wa\.me\/\?text=Hola/);
   });
 });

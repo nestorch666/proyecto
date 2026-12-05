@@ -109,7 +109,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `features/orders/pages/OrdersPage.tsx`, `components/OrderCard.tsx`, `components/StatusTabs.tsx`.
   - Listo: conteos y montos coinciden con el seed; la pestaña activa se conserva en la URL (`?estado=apartado`).
 
-- [ ] **5.2 Detalle de pedido y transiciones**
+- [x] **5.2 Detalle de pedido y transiciones**
   - Objetivo: detalle con ítems, totales, pagos, historial de estado; botón principal "Mover a <siguiente estado>" + menú con "Cancelar"; WhatsApp al cliente con el resumen.
   - Archivos: `features/orders/pages/OrderDetailPage.tsx`, `components/StatusActions.tsx`.
   - Listo: cada transición del §6 funciona desde la UI con confirmación; error de stock insuficiente se muestra claro; cancelar un apartado devuelve stock.
@@ -213,5 +213,4 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 - Recordatorios automáticos (WhatsApp Business API).
 - Reportes semanales/mensuales y exportación.
 - 7.1: agregar `paymentInfo` (datos de pago) a `StoreSettings` y pasarlo en `toQuoteMessageInput`; `buildQuoteMessage` ya soporta el marcador `{pago}` y lo omite si está vacío.
-- 5.2: `features/orders/pages/OrderDetailPage.tsx` (4.4) es un detalle PROVISIONAL de solo lectura; reemplazarlo con totales, pagos, historial y transiciones. El embudo (5.1) ya muestra los pedidos creados desde el cotizador.
 
