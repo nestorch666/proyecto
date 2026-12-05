@@ -53,7 +53,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `features/catalog/pages/CatalogPage.tsx`, `components/ProductCard.tsx`, `components/CatalogFilters.tsx`, `logic.ts` (filtrado) + test.
   - Listo: buscar "jean" + filtro talla 30 muestra solo coincidencias con stock en 30; estado vacío con botón "Limpiar filtros".
 
-- [ ] **2.2 Detalle de producto y stock rápido**
+- [x] **2.2 Detalle de producto y stock rápido**
   - Objetivo: foto grande, precios (minorista/mayorista), matriz talla × color con stock; tocar una celda abre Stepper para ajustar stock.
   - Archivos: `features/catalog/pages/ProductDetailPage.tsx`, `components/VariantMatrix.tsx`, `hooks.ts` (`useUpdateStock`).
   - Listo: ajustar stock se refleja al volver a la lista sin recargar; stock 0 se ve tachado; botón "Cotizar esta prenda" lleva al cotizador con la prenda precargada (puede ser stub hasta 4.2).
