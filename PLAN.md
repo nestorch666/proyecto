@@ -104,7 +104,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 
 ### Fase 5 · Embudo de pedidos y apartados
 
-- [ ] **5.1 Vista de embudo**
+- [x] **5.1 Vista de embudo**
   - Objetivo: pestañas/segmentos por estado con conteo y monto (Preguntó · Cotizado · Apartado · Entregado), lista de tarjetas (cliente, prendas resumidas, total, antigüedad); scroll horizontal con snap como alternativa en pantallas anchas.
   - Archivos: `features/orders/pages/OrdersPage.tsx`, `components/OrderCard.tsx`, `components/StatusTabs.tsx`.
   - Listo: conteos y montos coinciden con el seed; la pestaña activa se conserva en la URL (`?estado=apartado`).
@@ -213,5 +213,5 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 - Recordatorios automáticos (WhatsApp Business API).
 - Reportes semanales/mensuales y exportación.
 - 7.1: agregar `paymentInfo` (datos de pago) a `StoreSettings` y pasarlo en `toQuoteMessageInput`; `buildQuoteMessage` ya soporta el marcador `{pago}` y lo omite si está vacío.
-- 5.2: `features/orders/pages/OrderDetailPage.tsx` (4.4) es un detalle PROVISIONAL de solo lectura; reemplazarlo con totales, pagos, historial y transiciones. 5.1 debe mostrar en el embudo los pedidos creados desde el cotizador (ya hay tests de repo que lo cubren).
+- 5.2: `features/orders/pages/OrderDetailPage.tsx` (4.4) es un detalle PROVISIONAL de solo lectura; reemplazarlo con totales, pagos, historial y transiciones. El embudo (5.1) ya muestra los pedidos creados desde el cotizador.
 
