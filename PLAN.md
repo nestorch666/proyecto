@@ -48,17 +48,17 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 
 ### Fase 2 · Catálogo
 
-- [ ] **2.1 Lista de catálogo**
+- [x] **2.1 Lista de catálogo**
   - Objetivo: grilla 2 columnas con foto, nombre, precio, chips de tallas disponibles y badge "Agotado"; búsqueda + filtros (categoría, talla, color, "solo con stock") en BottomSheet.
   - Archivos: `features/catalog/pages/CatalogPage.tsx`, `components/ProductCard.tsx`, `components/CatalogFilters.tsx`, `logic.ts` (filtrado) + test.
   - Listo: buscar "jean" + filtro talla 30 muestra solo coincidencias con stock en 30; estado vacío con botón "Limpiar filtros".
 
-- [ ] **2.2 Detalle de producto y stock rápido**
+- [x] **2.2 Detalle de producto y stock rápido**
   - Objetivo: foto grande, precios (minorista/mayorista), matriz talla × color con stock; tocar una celda abre Stepper para ajustar stock.
   - Archivos: `features/catalog/pages/ProductDetailPage.tsx`, `components/VariantMatrix.tsx`, `hooks.ts` (`useUpdateStock`).
   - Listo: ajustar stock se refleja al volver a la lista sin recargar; stock 0 se ve tachado; botón "Cotizar esta prenda" lleva al cotizador con la prenda precargada (puede ser stub hasta 4.2).
 
-- [ ] **2.3 Crear / editar producto con generador de variantes**
+- [x] **2.3 Crear / editar producto con generador de variantes**
   - Objetivo: formulario en una pantalla: foto (subida local → object URL), nombre, categoría, precios; elegir tallas y colores con chips → genera combinaciones con stock inicial editable.
   - Archivos: `features/catalog/pages/ProductFormPage.tsx`, `components/VariantGenerator.tsx`, `logic.ts` (`generateVariants`) + test.
   - Listo: crear "Blusa lino" con 3 tallas × 2 colores genera 6 variantes y aparece primero en la lista; editar no duplica variantes existentes; validación zod con mensajes en español.
