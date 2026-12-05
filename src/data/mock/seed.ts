@@ -39,7 +39,7 @@ export const SEED_SETTINGS: StoreSettings = {
   locale: "es-NI",
   defaultDeliveryFee: 6_000, // C$ 60 dentro de Managua
   whatsappTemplate:
-    "Hola {cliente} 👋 Te comparto tu cotización de {tienda}:\n{items}\nTotal: {total}\n¿Te la aparto?",
+    "Hola {cliente} 👋 Te comparto tu cotización de {tienda}:\n{items}\nTotal: {total}\n{apartado}\n{pago}\n¿Te la aparto?",
   reservationDays: 7,
 };
 

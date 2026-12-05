@@ -92,7 +92,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `features/quote/pages/QuotePage.tsx`, `components/ProductPicker.tsx`, `components/VariantPicker.tsx`, `components/QuoteSummary.tsx`.
   - Listo: armar cotización de 2 prendas para cliente existente en ≤ 8 toques (contarlos y anotarlo en el commit).
 
-- [ ] **4.3 Mensaje de WhatsApp**
+- [x] **4.3 Mensaje de WhatsApp**
   - Objetivo: generar texto desde plantilla (saludo, lista de prendas con talla/color/cantidad/precio, delivery, total, datos de pago/apartado); botones "Copiar" y "Abrir WhatsApp" (`wa.me` con número del cliente, o sin número si no hay cliente).
   - Archivos: `src/lib/whatsapp.ts` + test, `features/quote/components/QuoteMessagePreview.tsx`.
   - Listo: tests con acentos, emojis y "&" codificados bien; el enlace abre WhatsApp con el texto en un celular real; copiar muestra toast.
@@ -212,3 +212,4 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 - Varios usuarios por tienda con roles (dueña / vendedora).
 - Recordatorios automáticos (WhatsApp Business API).
 - Reportes semanales/mensuales y exportación.
+- 7.1: agregar `paymentInfo` (datos de pago) a `StoreSettings` y pasarlo en `toQuoteMessageInput`; `buildQuoteMessage` ya soporta el marcador `{pago}` y lo omite si está vacío.

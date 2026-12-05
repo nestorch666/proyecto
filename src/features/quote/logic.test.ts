@@ -9,6 +9,7 @@ import {
   parseMoneyInput,
   qtyInDraft,
   summarizeDraft,
+  toQuoteMessageInput,
 } from "./logic";
 import { useQuoteStore } from "./store";
 
@@ -184,5 +185,42 @@ describe("4.2 · helpers de la pantalla", () => {
     });
     expect(buildDiscount("amount", "0")).toBeUndefined();
     expect(buildDiscount("percent", "")).toBeUndefined();
+  });
+});
+
+describe("4.3 · toQuoteMessageInput", () => {
+  it("mapea líneas con precio mayorista, delivery, descuento y total del borrador", () => {
+    const lines = addLine([], jean, v("v1", 5), 3).lines;
+    const summary = summarizeDraft({
+      customer: null,
+      lines,
+      deliveryFee: 500,
+      discount: { type: "amount", value: 1000 },
+    });
+    const input = toQuoteMessageInput(
+      summary,
+      { name: "Ana Pérez" },
+      {
+        whatsappTemplate: "{items}",
+        storeName: "Tienda",
+        currency: "USD",
+        locale: "es",
+        reservationDays: 7,
+      },
+    );
+    expect(input.customerName).toBe("Ana Pérez");
+    expect(input.lines).toEqual([
+      {
+        name: "Jean",
+        size: "M",
+        color: "Azul",
+        qty: 3,
+        unitPrice: 7000,
+        lineTotal: 21000,
+      },
+    ]);
+    expect(input.deliveryFee).toBe(500);
+    expect(input.discount).toBe(1000);
+    expect(input.total).toBe(20500);
   });
 });

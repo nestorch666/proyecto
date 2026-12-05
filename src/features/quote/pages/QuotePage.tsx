@@ -1,4 +1,4 @@
-import { Trash2, UserPlus, UserRound, X } from "lucide-react";
+import { Send, Trash2, UserPlus, UserRound, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Badge } from "../../../components/ui/Badge";
@@ -16,6 +16,7 @@ import { useCustomers } from "../../customers/hooks";
 import { filterCustomers } from "../../customers/logic";
 import { useSettings } from "../../settings/hooks";
 import { ProductPicker } from "../components/ProductPicker";
+import { QuoteMessagePreview } from "../components/QuoteMessagePreview";
 import { QuoteSummary } from "../components/QuoteSummary";
 import { VariantPicker } from "../components/VariantPicker";
 import { summarizeDraft } from "../logic";
@@ -40,6 +41,7 @@ export function QuotePage() {
     [draft.customer, draft.lines, draft.deliveryFee, draft.discount],
   );
 
+  const [messageOpen, setMessageOpen] = useState(false);
   const [customerOpen, setCustomerOpen] = useState(false);
   const [newCustomerName, setNewCustomerName] = useState<string>();
   const [variantItem, setVariantItem] = useState<ProductWithVariants | null>(
@@ -136,6 +138,15 @@ export function QuotePage() {
         onRemove={draft.removeItem}
         onDeliveryFee={draft.setDeliveryFee}
         onDiscount={draft.setDiscount}
+        action={
+          <Button
+            className="px-4"
+            disabled={summary.lines.length === 0 || !settings.data}
+            onClick={() => setMessageOpen(true)}
+          >
+            <Send size={18} aria-hidden /> Enviar
+          </Button>
+        }
       />
 
       <section aria-labelledby="add-title" className="flex flex-col gap-2">
@@ -149,6 +160,16 @@ export function QuotePage() {
           onSelect={setVariantItem}
         />
       </section>
+
+      {settings.data && (
+        <QuoteMessagePreview
+          open={messageOpen}
+          onClose={() => setMessageOpen(false)}
+          summary={summary}
+          customer={draft.customer}
+          settings={settings.data}
+        />
+      )}
 
       <VariantPicker
         item={variantItem}

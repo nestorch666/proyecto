@@ -13,8 +13,10 @@ import type {
   Customer,
   OrderChannel,
   Product,
+  StoreSettings,
   Variant,
 } from "../../domain/schemas";
+import type { QuoteMessageInput } from "../../lib/whatsapp";
 import { compareSizes } from "../catalog/logic";
 
 /** Datos mínimos de la prenda para cotizar (copia al momento de agregarla). */
@@ -175,4 +177,34 @@ export function buildDiscount(
   }
   const cents = parseMoneyInput(text);
   return cents > 0 ? { type, value: cents } : undefined;
+}
+
+/** Entrada para `buildQuoteMessage` a partir del borrador ya calculado. */
+export function toQuoteMessageInput(
+  summary: QuoteSummary,
+  customer: Pick<Customer, "name"> | null,
+  settings: Pick<
+    StoreSettings,
+    "whatsappTemplate" | "storeName" | "currency" | "locale" | "reservationDays"
+  >,
+): QuoteMessageInput {
+  return {
+    template: settings.whatsappTemplate,
+    storeName: settings.storeName,
+    customerName: customer?.name,
+    lines: summary.lines.map((l) => ({
+      name: l.product.name,
+      size: l.variant.size,
+      color: l.variant.color,
+      qty: l.qty,
+      unitPrice: l.unitPrice,
+      lineTotal: l.lineTotal,
+    })),
+    deliveryFee: summary.pricing.deliveryFee,
+    discount: summary.pricing.discount,
+    total: summary.pricing.total,
+    currency: settings.currency,
+    locale: settings.locale,
+    reservationDays: settings.reservationDays,
+  };
 }

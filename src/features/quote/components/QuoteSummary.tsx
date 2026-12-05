@@ -1,5 +1,5 @@
 import { Trash2 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Badge } from "../../../components/ui/Badge";
 import { Chip } from "../../../components/ui/Chip";
 import { IconButton } from "../../../components/ui/IconButton";
@@ -23,6 +23,8 @@ type Props = {
   onRemove: (variantId: string) => void;
   onDeliveryFee: (cents: number) => void;
   onDiscount: (discount: DiscountInput | undefined) => void;
+  /** Acción principal junto al total sticky (ej. "Enviar"). */
+  action?: ReactNode;
 };
 
 /**
@@ -51,6 +53,7 @@ export function QuoteSummary({
   onRemove,
   onDeliveryFee,
   onDiscount,
+  action,
 }: Props) {
   const { pricing } = summary;
   const [deliveryText, setDeliveryText] = useState(centsText(deliveryFee));
@@ -195,11 +198,14 @@ export function QuoteSummary({
             Total · {summary.qty} {summary.qty === 1 ? "prenda" : "prendas"}
           </p>
         </div>
-        <Money
-          cents={pricing.total}
-          {...money}
-          className="text-2xl font-extrabold text-pink-700"
-        />
+        <div className="flex items-center gap-3">
+          <Money
+            cents={pricing.total}
+            {...money}
+            className="text-2xl font-extrabold text-pink-700"
+          />
+          {action}
+        </div>
       </div>
     </section>
   );

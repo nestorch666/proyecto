@@ -1,0 +1,115 @@
+import { formatMoney } from "../domain/money";
+import { normalizePhone, phoneDigits } from "./phone";
+
+export type MessageLine = {
+  name: string;
+  size: string;
+  color: string;
+  qty: number;
+  /** Centavos por unidad. */
+  unitPrice: number;
+  /** Centavos de la línea (unitPrice × qty). */
+  lineTotal: number;
+};
+
+export type QuoteMessageInput = {
+  /** Plantilla de la tienda con marcadores: {cliente} {tienda} {items} {total} {delivery} {descuento} {apartado} {pago}. */
+  template: string;
+  storeName: string;
+  customerName?: string;
+  lines: readonly MessageLine[];
+  /** Centavos. */
+  deliveryFee: number;
+  discount: number;
+  total: number;
+  currency: string;
+  locale: string;
+  /** Días que se aparta una prenda con abono; si falta, {apartado} queda vacío. */
+  reservationDays?: number;
+  /** Datos de pago de la tienda (cuenta, banco…); si falta, {pago} queda vacío. */
+  paymentInfo?: string;
+};
+
+/** Reemplaza surrogates sueltos (rompen `encodeURIComponent`) por U+FFFD. */
+function wellFormed(text: string): string {
+  return text.replace(
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
+    "�",
+  );
+}
+
+const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? "";
+
+/**
+ * Arma el texto de la cotización a partir de la plantilla de la tienda.
+ * Marcadores desconocidos se dejan tal cual; los vacíos no dejan huecos dobles.
+ */
+export function buildQuoteMessage(input: QuoteMessageInput): string {
+  const money = (cents: number) =>
+    formatMoney(cents, { currency: input.currency, locale: input.locale });
+
+  const itemLines = input.lines.map(
+    (l) =>
+      `• ${l.qty} × ${l.name} (talla ${l.size}, ${l.color}) — ${money(l.lineTotal)}`,
+  );
+  if (input.discount > 0)
+    itemLines.push(`Descuento: -${money(input.discount)}`);
+  if (input.deliveryFee > 0)
+    itemLines.push(`Delivery: ${money(input.deliveryFee)}`);
+
+  const reservation =
+    input.reservationDays && input.reservationDays > 0
+      ? `Apartamos tus prendas por ${input.reservationDays} ${input.reservationDays === 1 ? "día" : "días"} con un abono.`
+      : "";
+  const payment = input.paymentInfo?.trim()
+    ? `Datos de pago:\n${input.paymentInfo.trim()}`
+    : "";
+  const customer = input.customerName ? firstName(input.customerName) : "";
+
+  const values: Record<string, string> = {
+    cliente: customer,
+    tienda: input.storeName,
+    items: itemLines.join("\n"),
+    total: `*${money(input.total)}*`,
+    delivery: money(input.deliveryFee),
+    descuento: money(input.discount),
+    apartado: reservation,
+    pago: payment,
+  };
+
+  const fill = (line: string) =>
+    line.replace(/ ?\{(\w+)\}/g, (match, key: string) => {
+      if (!(key in values)) return match;
+      const value = values[key];
+      // Sin valor: quita también el espacio previo (ej. "Hola {cliente} 👋").
+      if (value === "") return "";
+      return match.startsWith(" ") ? ` ${value}` : value;
+    });
+
+  // Una línea con marcadores que quedó vacía se elimina (no deja huecos); las
+  // líneas en blanco escritas a propósito en la plantilla se conservan.
+  const text = input.template
+    .split("\n")
+    .flatMap((line) => {
+      const filled = fill(line);
+      return line.trim() !== "" && filled.trim() === "" ? [] : [filled];
+    })
+    .join("\n");
+
+  return wellFormed(text.replace(/\n{3,}/g, "\n\n").trim());
+}
+
+/**
+ * Enlace de WhatsApp. Con teléfono válido abre el chat del cliente; sin cliente
+ * (o con un teléfono inválido) abre el selector de contactos con el texto listo.
+ */
+export function buildWhatsAppUrl(
+  message: string,
+  phone?: string | null,
+): string {
+  const text = encodeURIComponent(wellFormed(message));
+  const e164 = phone ? normalizePhone(phone) : null;
+  return e164
+    ? `https://wa.me/${phoneDigits(e164)}?text=${text}`
+    : `https://wa.me/?text=${text}`;
+}
