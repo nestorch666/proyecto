@@ -2,6 +2,7 @@ import { createBrowserRouter } from "react-router";
 import { CatalogPage } from "../features/catalog/pages/CatalogPage";
 import { ProductDetailPage } from "../features/catalog/pages/ProductDetailPage";
 import { ProductFormPage } from "../features/catalog/pages/ProductFormPage";
+import { CustomerDetailPage } from "../features/customers/pages/CustomerDetailPage";
 import { CustomersPage } from "../features/customers/pages/CustomersPage";
 import { DashboardPage } from "../features/dashboard/pages/DashboardPage";
 import { UiKitPage } from "../features/dev/UiKitPage";
@@ -22,6 +23,7 @@ export const router = createBrowserRouter([
       { path: "pedidos", element: <OrdersPage /> },
       { path: "dev/ui", element: <UiKitPage /> },
       { path: "clientes", element: <CustomersPage /> },
+      { path: "clientes/:customerId", element: <CustomerDetailPage /> },
     ],
   },
 ]);

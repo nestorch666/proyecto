@@ -70,19 +70,19 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `features/customers/pages/CustomersPage.tsx`, `components/CustomerRow.tsx`.
   - Listo: buscar por los últimos 4 dígitos encuentra al cliente; filtro "mayorista" funciona; botón WhatsApp por fila abre `wa.me`.
 
-- [ ] **3.2 Alta / edición rápida de cliente**
+- [x] **3.2 Alta / edición rápida de cliente**
   - Objetivo: BottomSheet con nombre, teléfono, talla habitual, etiquetas, notas; normaliza teléfono y avisa duplicados.
   - Archivos: `features/customers/components/CustomerSheet.tsx`, `hooks.ts` (`useSaveCustomer`).
   - Listo: alta en ≤ 4 campos; teléfono duplicado muestra "Ya existe: <nombre>" con opción de abrirlo; el sheet es reutilizable desde el cotizador.
 
-- [ ] **3.3 Ficha de cliente con historial**
+- [x] **3.3 Ficha de cliente con historial**
   - Objetivo: datos, etiquetas, total comprado, nº pedidos, saldo pendiente, historial de pedidos (con estado) y botones: WhatsApp, Nueva cotización.
   - Archivos: `features/customers/pages/CustomerDetailPage.tsx`, `logic.ts` (resumen de cliente) + test.
   - Listo: los totales coinciden con los pedidos del seed; "Nueva cotización" abre el cotizador con el cliente preseleccionado.
 
 ### Fase 4 · Cotizador rápido (corazón del producto)
 
-- [ ] **4.1 Estado del borrador de cotización**
+- [x] **4.1 Estado del borrador de cotización**
   - Objetivo: store zustand del borrador: cliente, ítems (variante, qty), delivery, descuento, canal; precios mayoristas automáticos si el cliente es mayorista; usa `domain/pricing`.
   - Archivos: `features/quote/store.ts`, `features/quote/logic.ts` + tests.
   - Listo: tests: agregar misma variante suma qty; no permite qty > stock; cambiar a cliente mayorista recalcula precios; total = subtotal − descuento + delivery.

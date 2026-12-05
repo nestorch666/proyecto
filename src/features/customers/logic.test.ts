@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Customer, Order } from "../../domain/schemas";
-import { collectTags, filterCustomers, summarizeCustomers } from "./logic";
+import {
+  collectTags,
+  customerStats,
+  filterCustomers,
+  ordersOfCustomer,
+  summarizeCustomers,
+} from "./logic";
 
 const mk = (name: string, phone: string, tags: string[]): Customer => ({
   id: crypto.randomUUID(),
@@ -71,5 +77,43 @@ describe("summarizeCustomers", () => {
   });
   it("ignora pedidos sin cliente", () => {
     expect(summarizeCustomers([order({})]).size).toBe(0);
+  });
+});
+
+describe("customerStats / ordersOfCustomer", () => {
+  const orders = [
+    order({ customerId: ana.id, status: "delivered", total: 5000 }),
+    order({ customerId: ana.id, status: "delivered", total: 2500 }),
+    order({
+      customerId: ana.id,
+      status: "reserved",
+      total: 10000,
+      paidAmount: 4000,
+      createdAt: "2026-12-03T00:00:00.000Z",
+    }),
+    order({ customerId: ana.id, status: "cancelled", total: 9999 }),
+    order({ customerId: luis.id, status: "delivered", total: 777 }),
+  ];
+
+  it("filtra por cliente y ordena por fecha desc", () => {
+    const list = ordersOfCustomer(orders, ana.id);
+    expect(list).toHaveLength(4);
+    expect(list[0]?.createdAt).toBe("2026-12-03T00:00:00.000Z");
+  });
+
+  it("suma entregados, cuenta todo y calcula saldo de apartados", () => {
+    expect(customerStats(ordersOfCustomer(orders, ana.id))).toEqual({
+      totalPurchased: 7500,
+      orderCount: 4,
+      pendingBalance: 6000,
+    });
+  });
+
+  it("cliente sin pedidos", () => {
+    expect(customerStats([])).toEqual({
+      totalPurchased: 0,
+      orderCount: 0,
+      pendingBalance: 0,
+    });
   });
 });

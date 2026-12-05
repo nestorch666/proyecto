@@ -1,4 +1,5 @@
 import { MessageCircle } from "lucide-react";
+import { Link } from "react-router";
 import { Badge } from "../../../components/ui/Badge";
 import { customerTagLabel } from "../../../domain/labels";
 import { formatMoney } from "../../../domain/money";
@@ -20,7 +21,10 @@ export function CustomerRow({ customer, summary, currency, locale }: Props) {
 
   return (
     <li className="flex items-stretch rounded-xl border border-neutral-200 bg-white">
-      <div className="flex min-w-0 flex-1 items-center gap-3 p-3">
+      <Link
+        to={`/clientes/${customer.id}`}
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-l-xl p-3 active:bg-neutral-50"
+      >
         <div
           aria-hidden
           className="flex size-11 shrink-0 items-center justify-center rounded-full bg-pink-100 text-sm font-bold text-pink-800"
@@ -46,7 +50,7 @@ export function CustomerRow({ customer, summary, currency, locale }: Props) {
             )}
           </div>
         </div>
-      </div>
+      </Link>
       {/* Zona propia, separada por divisor y con margen, para no activarla al tocar la fila. */}
       <div className="flex items-center border-l border-neutral-200 px-3">
         <a
