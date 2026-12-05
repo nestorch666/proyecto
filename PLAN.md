@@ -119,7 +119,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `features/orders/components/PaymentSheet.tsx`, `components/ReservationStatus.tsx`, `lib/whatsapp.ts` (plantilla de cobro) + test.
   - Listo: abono no puede exceder el saldo; el saldo se actualiza en detalle, tarjeta y ficha del cliente.
 
-- [ ] **5.4 Registro rápido de consulta ("Preguntó")**
+- [x] **5.4 Registro rápido de consulta ("Preguntó")**
   - Objetivo: acción en 3 toques desde Pedidos/Inicio: prenda + talla (+ cliente opcional) → crea pedido `inquiry`. Alimenta "tallas más consultadas".
   - Archivos: `features/orders/components/QuickInquirySheet.tsx`.
   - Listo: registrar consulta sin cliente funciona; aparece en "Preguntó" y luego puede convertirse a cotización (abre cotizador precargado).

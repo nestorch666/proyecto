@@ -131,6 +131,13 @@ export function OrderDetailPage() {
         · {ORDER_CHANNEL_LABELS[o.channel]}
       </p>
 
+      {o.status === "inquiry" && (
+        <Link to={`/cotizar?consulta=${o.id}`}>
+          <Button variant="secondary" fullWidth>
+            Armar cotización
+          </Button>
+        </Link>
+      )}
       <ReservationStatus
         order={o}
         {...money}

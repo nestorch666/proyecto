@@ -55,6 +55,28 @@ export function useCreateOrder() {
   });
 }
 
+/**
+ * Actualiza una consulta o cotización (mismo pedido y número) y, según el estado
+ * nuevo, mueve stock. Lanza `OrderTransitionError` / `InvalidPaymentError`.
+ */
+export function useUpdateOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      orderId,
+      input,
+    }: {
+      orderId: string;
+      input: CreateOrderInput;
+    }) => getRepositories().orders.update(orderId, input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: orderKeys.all });
+      qc.invalidateQueries({ queryKey: productKeys.all });
+      qc.invalidateQueries({ queryKey: ["metrics"] });
+    },
+  });
+}
+
 /** Mueve stock (apartar/entregar/cancelar): lanza `OrderTransitionError`. */
 export function useTransitionOrder() {
   const qc = useQueryClient();

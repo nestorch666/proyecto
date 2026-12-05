@@ -1,5 +1,5 @@
-import { ClipboardList } from "lucide-react";
-import { useMemo } from "react";
+import { ClipboardList, Plus } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Button } from "../../../components/ui/Button";
 import { EmptyState } from "../../../components/ui/EmptyState";
@@ -9,6 +9,7 @@ import { ORDER_STATUS_LABELS } from "../../../domain/labels";
 import { useCustomers } from "../../customers/hooks";
 import { useSettings } from "../../settings/hooks";
 import { OrderCard } from "../components/OrderCard";
+import { QuickInquirySheet } from "../components/QuickInquirySheet";
 import { StatusTabs } from "../components/StatusTabs";
 import { useOrders } from "../hooks";
 import {
@@ -21,6 +22,7 @@ import {
 
 export function OrdersPage() {
   const [params, setParams] = useSearchParams();
+  const [inquiryOpen, setInquiryOpen] = useState(false);
   const orders = useOrders();
   const customers = useCustomers();
   const settings = useSettings();
@@ -48,7 +50,12 @@ export function OrdersPage() {
 
   return (
     <section className="flex flex-col gap-3">
-      <h1 className="text-xl font-bold">Pedidos</h1>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-xl font-bold">Pedidos</h1>
+        <Button className="min-h-11 px-4" onClick={() => setInquiryOpen(true)}>
+          <Plus size={18} aria-hidden /> Registrar consulta
+        </Button>
+      </div>
       <StatusTabs
         funnel={funnel}
         active={active}
@@ -110,6 +117,11 @@ export function OrdersPage() {
           </ul>
         </>
       )}
+      <QuickInquirySheet
+        open={inquiryOpen}
+        onClose={() => setInquiryOpen(false)}
+        onCreated={() => select("inquiry")}
+      />
     </section>
   );
 }

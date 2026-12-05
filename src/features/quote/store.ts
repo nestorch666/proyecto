@@ -31,6 +31,8 @@ type QuoteActions = {
     variant: DraftVariant,
     defaultDeliveryFee?: number,
   ) => boolean;
+  /** Reemplaza todo el borrador (ej. al cotizar una consulta existente). */
+  startWithDraft: (draft: QuoteDraft) => void;
   reset: () => void;
 };
 
@@ -61,6 +63,7 @@ export const useQuoteStore = create<QuoteDraft & QuoteActions>()(
       });
       return res.ok;
     },
+    startWithDraft: (draft) => set({ ...EMPTY_DRAFT, ...draft }),
     reset: () => set({ ...EMPTY_DRAFT }),
   }),
 );

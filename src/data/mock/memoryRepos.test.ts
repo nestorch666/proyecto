@@ -269,6 +269,131 @@ describe("pedidos y stock", () => {
     });
   });
 
+  describe("consultas (inquiry) y update (5.4)", () => {
+    const id = "var_camiseta_S_blanco";
+    const soldOut = "var_jean_30_negro"; // stock 0 en el seed
+
+    it("una consulta de una talla agotada se registra sin mover stock", async () => {
+      const repos = make();
+      const o = await repos.orders.create({
+        channel: "whatsapp",
+        items: [{ variantId: soldOut, qty: 1 }],
+        status: "inquiry",
+      });
+      expect(o.status).toBe("inquiry");
+      expect(o.number).toBe("#0022");
+      expect(o.customerId).toBeUndefined();
+      expect(await stockOf(repos, soldOut)).toBe(0);
+      expect((await repos.orders.list("inquiry"))[0].id).toBe(o.id);
+    });
+
+    it("update conserva id, número y fecha; reemplaza prendas, cliente y total", async () => {
+      const repos = make();
+      const inquiry = await repos.orders.create({
+        channel: "whatsapp",
+        items: [{ variantId: soldOut, qty: 1 }],
+        status: "inquiry",
+      });
+      const customer = (await repos.customers.list())[0];
+      const total = (await repos.orders.list()).length;
+
+      const quoted = await repos.orders.update(inquiry.id, {
+        customerId: customer.id,
+        channel: "instagram",
+        items: [{ variantId: id, qty: 2 }],
+        deliveryFee: 6_000,
+        status: "quoted",
+      });
+      expect(quoted.id).toBe(inquiry.id);
+      expect(quoted.number).toBe(inquiry.number);
+      expect(quoted.createdAt).toBe(inquiry.createdAt);
+      expect(quoted.status).toBe("quoted");
+      expect(quoted.customerId).toBe(customer.id);
+      expect(quoted.channel).toBe("instagram");
+      expect(quoted.items).toHaveLength(1);
+      expect(quoted.items[0].variantId).toBe(id);
+      expect(quoted.total).toBe(quoted.items[0].snapshot.unitPrice * 2 + 6_000);
+      // no se duplicó: mismo número de pedidos y sigue una sola vez en la lista
+      expect((await repos.orders.list()).length).toBe(total);
+      expect((await repos.orders.get(inquiry.id)).items[0].variantId).toBe(id);
+      expect(
+        (await repos.orders.list("inquiry")).some((o) => o.id === inquiry.id),
+      ).toBe(false);
+    });
+
+    it("update a apartado descuenta stock, guarda abono y fecha límite", async () => {
+      const repos = make();
+      const before = await stockOf(repos, id);
+      const inquiry = await repos.orders.create({
+        channel: "whatsapp",
+        items: [{ variantId: id, qty: 1 }],
+        status: "inquiry",
+      });
+      const dueDate = "2026-12-10T23:59:59.000Z";
+      const reserved = await repos.orders.update(inquiry.id, {
+        channel: "whatsapp",
+        items: [{ variantId: id, qty: 2 }],
+        status: "reserved",
+        dueDate,
+        initialPayment: { amount: 10_000, method: "efectivo" },
+      });
+      expect(reserved.number).toBe(inquiry.number);
+      expect(reserved.status).toBe("reserved");
+      expect(reserved.dueDate).toBe(dueDate);
+      expect(reserved.paidAmount).toBe(10_000);
+      expect(await stockOf(repos, id)).toBe(before - 2);
+      expect(await repos.orders.listPayments(inquiry.id)).toHaveLength(1);
+    });
+
+    it("update sin stock falla atómico: la consulta queda intacta", async () => {
+      const repos = make();
+      const inquiry = await repos.orders.create({
+        channel: "whatsapp",
+        items: [{ variantId: soldOut, qty: 1 }],
+        status: "inquiry",
+      });
+      const err = await repos.orders
+        .update(inquiry.id, {
+          channel: "whatsapp",
+          items: [{ variantId: soldOut, qty: 1 }],
+          status: "reserved",
+        })
+        .catch((e) => e);
+      expect(err).toBeInstanceOf(OrderTransitionError);
+      expect((err as OrderTransitionError).detail.code).toBe(
+        "insufficient_stock",
+      );
+      const after = await repos.orders.get(inquiry.id);
+      expect(after.status).toBe("inquiry");
+      expect(after.updatedAt).toBe(inquiry.updatedAt);
+    });
+
+    it("update solo aplica a consultas y cotizaciones", async () => {
+      const repos = make();
+      for (const status of ["reserved", "delivered", "cancelled"] as const) {
+        const order = (await repos.orders.list(status))[0];
+        const err = await repos.orders
+          .update(order.id, {
+            channel: "whatsapp",
+            items: [{ variantId: id, qty: 1 }],
+            status: "quoted",
+          })
+          .catch((e) => e);
+        expect(err).toBeInstanceOf(OrderTransitionError);
+        expect((err as OrderTransitionError).detail.code).toBe(
+          "invalid_transition",
+        );
+      }
+      const err = await repos.orders
+        .update("no-existe", {
+          channel: "whatsapp",
+          items: [{ variantId: id, qty: 1 }],
+        })
+        .catch((e) => e);
+      expect(err).toBeInstanceOf(NotFoundError);
+    });
+  });
+
   it("transición inválida lanza error tipado", async () => {
     const repos = make();
     const delivered = (await repos.orders.list("delivered"))[0];
