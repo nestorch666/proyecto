@@ -12,6 +12,7 @@ import { SearchInput } from "../../components/ui/SearchInput";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { Stepper } from "../../components/ui/Stepper";
 import { useToast } from "../../components/ui/toastContext";
+import { CustomerSheet } from "../customers/components/CustomerSheet";
 
 const FILLER = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
@@ -32,6 +33,7 @@ function Block({
 
 export function UiKitPage() {
   const [sheet, setSheet] = useState(false);
+  const [customerSheet, setCustomerSheet] = useState(false);
   const [q, setQ] = useState("");
   const [qty, setQty] = useState(1);
   const [size, setSize] = useState("M");
@@ -104,7 +106,15 @@ export function UiKitPage() {
       </Block>
       <Block title="BottomSheet">
         <Button onClick={() => setSheet(true)}>Abrir sheet</Button>
+        <Button variant="secondary" onClick={() => setCustomerSheet(true)}>
+          Nuevo cliente
+        </Button>
       </Block>
+      <CustomerSheet
+        open={customerSheet}
+        onClose={() => setCustomerSheet(false)}
+        onOpenExisting={() => undefined}
+      />
       <BottomSheet open={sheet} onClose={() => setSheet(false)} title="Ejemplo">
         <div className="flex flex-col gap-3">
           <Input label="Nota" />

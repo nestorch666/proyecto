@@ -70,7 +70,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `features/customers/pages/CustomersPage.tsx`, `components/CustomerRow.tsx`.
   - Listo: buscar por los últimos 4 dígitos encuentra al cliente; filtro "mayorista" funciona; botón WhatsApp por fila abre `wa.me`.
 
-- [ ] **3.2 Alta / edición rápida de cliente**
+- [x] **3.2 Alta / edición rápida de cliente**
   - Objetivo: BottomSheet con nombre, teléfono, talla habitual, etiquetas, notas; normaliza teléfono y avisa duplicados.
   - Archivos: `features/customers/components/CustomerSheet.tsx`, `hooks.ts` (`useSaveCustomer`).
   - Listo: alta en ≤ 4 campos; teléfono duplicado muestra "Ya existe: <nombre>" con opción de abrirlo; el sheet es reutilizable desde el cotizador.

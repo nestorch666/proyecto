@@ -27,6 +27,7 @@ export const CUSTOMER_TAG_LABELS: Record<string, string> = {
   mayorista: "Mayorista",
   frecuente: "Frecuente",
   vip: "VIP",
+  envio_nacional: "Envío nacional",
 };
 
 /** Etiqueta legible para una etiqueta de cliente (las libres se muestran tal cual). */
