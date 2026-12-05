@@ -71,3 +71,39 @@ export function summarizeCustomers(
   }
   return result;
 }
+
+export type CustomerStats = {
+  /** Suma de pedidos entregados (centavos). */
+  totalPurchased: number;
+  /** Todos los pedidos del cliente, en cualquier estado. */
+  orderCount: number;
+  /** Por cobrar en apartados (centavos). */
+  pendingBalance: number;
+};
+
+/** Pedidos de un cliente, más recientes primero. */
+export function ordersOfCustomer(
+  orders: readonly Order[],
+  customerId: string,
+): Order[] {
+  return orders
+    .filter((o) => o.customerId === customerId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/** Resumen de la ficha: total comprado, nº de pedidos y saldo pendiente. */
+export function customerStats(customerOrders: readonly Order[]): CustomerStats {
+  return {
+    totalPurchased: sumCents(
+      customerOrders
+        .filter((o) => o.status === "delivered")
+        .map((o) => o.total),
+    ),
+    orderCount: customerOrders.length,
+    pendingBalance: sumCents(
+      customerOrders
+        .filter((o) => o.status === "reserved")
+        .map((o) => subtractFloor(o.total, o.paidAmount)),
+    ),
+  };
+}

@@ -75,7 +75,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `features/customers/components/CustomerSheet.tsx`, `hooks.ts` (`useSaveCustomer`).
   - Listo: alta en ≤ 4 campos; teléfono duplicado muestra "Ya existe: <nombre>" con opción de abrirlo; el sheet es reutilizable desde el cotizador.
 
-- [ ] **3.3 Ficha de cliente con historial**
+- [x] **3.3 Ficha de cliente con historial**
   - Objetivo: datos, etiquetas, total comprado, nº pedidos, saldo pendiente, historial de pedidos (con estado) y botones: WhatsApp, Nueva cotización.
   - Archivos: `features/customers/pages/CustomerDetailPage.tsx`, `logic.ts` (resumen de cliente) + test.
   - Listo: los totales coinciden con los pedidos del seed; "Nueva cotización" abre el cotizador con el cliente preseleccionado.
