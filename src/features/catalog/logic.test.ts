@@ -8,8 +8,10 @@ import {
   compareSizes,
   EMPTY_FILTERS,
   filterProducts,
+  generateVariants,
   summarizeProduct,
   totalStock,
+  validateProductForm,
 } from "./logic";
 
 const mk = (
@@ -157,5 +159,72 @@ describe("totalStock / colorSwatch", () => {
   it("resuelve colores conocidos sin importar mayúsculas", () => {
     expect(colorSwatch("Negro")).toBe("#171717");
     expect(colorSwatch("Floral")).toBeNull();
+  });
+});
+
+describe("generateVariants", () => {
+  let n = 0;
+  const newId = () => `n${++n}`;
+  it("3 tallas × 2 colores genera 6 variantes con stock inicial", () => {
+    const r = generateVariants({
+      productId: "p",
+      sizes: ["S", "M", "L"],
+      colors: ["Negro", "Blanco"],
+      initialStock: 4,
+      newId,
+    });
+    expect(r).toHaveLength(6);
+    expect(r.every((x) => x.stock === 4 && x.productId === "p")).toBe(true);
+  });
+  it("conserva existentes (id y stock) y no duplica", () => {
+    const existing = [mkVariant("S", "Negro", 9)];
+    const r = generateVariants({
+      productId: "p",
+      sizes: ["S", "M"],
+      colors: ["Negro"],
+      initialStock: 1,
+      existing,
+      newId,
+    });
+    expect(r).toHaveLength(2);
+    expect(r.find((x) => x.size === "S")).toBe(existing[0]);
+    expect(r.find((x) => x.size === "M")?.stock).toBe(1);
+  });
+  it("descarta combinaciones deseleccionadas", () => {
+    const r = generateVariants({
+      productId: "p",
+      sizes: ["S"],
+      colors: ["Negro"],
+      existing: [mkVariant("S", "Negro", 2), mkVariant("M", "Negro", 2)],
+    });
+    expect(r).toHaveLength(1);
+  });
+});
+
+describe("validateProductForm", () => {
+  const ok = {
+    name: "Blusa lino",
+    category: "Blusas",
+    price: "12,50",
+    wholesalePrice: "",
+  };
+  it("acepta datos válidos y convierte a centavos", () => {
+    const r = validateProductForm(ok, [mkVariant("S", "Negro", 1)]);
+    expect(r.ok && r.product.price).toBe(1250);
+  });
+  it("devuelve mensajes en español", () => {
+    const r = validateProductForm({ ...ok, name: " ", price: "" }, []);
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.errors.name).toBe("Escribe el nombre");
+      expect(r.errors.price).toBe("Escribe el precio");
+      expect(r.errors.variants).toMatch(/talla y un color/);
+    }
+  });
+  it("rechaza precio inválido", () => {
+    const r = validateProductForm({ ...ok, wholesalePrice: "abc" }, [
+      mkVariant("S", "A", 1),
+    ]);
+    expect(!r.ok && r.errors.wholesalePrice).toBe("Precio inválido");
   });
 });

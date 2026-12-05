@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Pencil } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
@@ -52,6 +52,12 @@ export function ProductDetailPage() {
           <ArrowLeft size={22} aria-hidden />
         </IconButton>
         <h1 className="flex-1 truncate text-xl font-bold">{product.name}</h1>
+        <IconButton
+          label="Editar prenda"
+          onClick={() => navigate(`/catalogo/${product.id}/editar`)}
+        >
+          <Pencil size={20} aria-hidden />
+        </IconButton>
         <Badge
           tone={total === 0 ? "danger" : total <= 5 ? "warning" : "success"}
         >

@@ -1,5 +1,10 @@
 import type { ProductWithVariants } from "../../data";
-import type { Variant } from "../../domain/schemas";
+import { toCents } from "../../domain/money";
+import {
+  type Product,
+  ProductSchema,
+  type Variant,
+} from "../../domain/schemas";
 
 export type CatalogFilters = {
   query: string;
@@ -182,4 +187,119 @@ const COLOR_SWATCHES: Record<string, string> = {
 /** Color CSS para el indicador; `null` si no hay equivalente (ej. "Floral"). */
 export function colorSwatch(name: string): string | null {
   return COLOR_SWATCHES[name.trim().toLowerCase()] ?? null;
+}
+
+export const SIZE_PRESETS = {
+  Letra: ["XS", "S", "M", "L", "XL"],
+  Número: ["28", "30", "32", "34", "36"],
+} as const;
+
+export const COLOR_PRESETS = [
+  "Negro",
+  "Blanco",
+  "Azul",
+  "Rojo",
+  "Beige",
+  "Verde",
+  "Gris",
+  "Rosa",
+];
+
+/**
+ * Combinaciones talla × color. Las variantes ya existentes se conservan tal
+ * cual (id y stock), así que editar nunca duplica; las nuevas reciben
+ * `initialStock`. Las que ya no están seleccionadas se descartan.
+ */
+export function generateVariants({
+  productId,
+  sizes,
+  colors,
+  initialStock = 0,
+  existing = [],
+  newId = () => crypto.randomUUID(),
+}: {
+  productId: string;
+  sizes: string[];
+  colors: string[];
+  initialStock?: number;
+  existing?: Variant[];
+  newId?: () => string;
+}): Variant[] {
+  const byKey = new Map(existing.map((v) => [`${v.size}|${v.color}`, v]));
+  const out: Variant[] = [];
+  for (const color of colors) {
+    for (const size of [...sizes].sort(compareSizes)) {
+      out.push(
+        byKey.get(`${size}|${color}`) ?? {
+          id: newId(),
+          productId,
+          size,
+          color,
+          stock: initialStock,
+        },
+      );
+    }
+  }
+  return out;
+}
+
+export type ProductFormValues = {
+  name: string;
+  category: string;
+  price: string;
+  wholesalePrice: string;
+};
+
+export type ProductFormErrors = Partial<
+  Record<"name" | "category" | "price" | "wholesalePrice" | "variants", string>
+>;
+
+function parseMoney(text: string, required: string, invalid: string) {
+  if (!text.trim()) return { error: required };
+  try {
+    const cents = toCents(text);
+    return cents > 0 ? { cents } : { error: invalid };
+  } catch {
+    return { error: invalid };
+  }
+}
+
+/** Valida el formulario con los esquemas zod; mensajes en español. */
+export function validateProductForm(
+  values: ProductFormValues,
+  variants: Variant[],
+):
+  | { ok: true; product: Omit<Product, "id" | "createdAt"> }
+  | { ok: false; errors: ProductFormErrors } {
+  const errors: ProductFormErrors = {};
+  const price = parseMoney(
+    values.price,
+    "Escribe el precio",
+    "Precio inválido",
+  );
+  if ("error" in price) errors.price = price.error;
+  let wholesale: number | undefined;
+  if (values.wholesalePrice.trim()) {
+    const w = parseMoney(values.wholesalePrice, "", "Precio inválido");
+    if ("error" in w) errors.wholesalePrice = w.error;
+    else wholesale = w.cents;
+  }
+  const parsed = ProductSchema.omit({ id: true, createdAt: true }).safeParse({
+    name: values.name,
+    category: values.category,
+    price: "cents" in price ? price.cents : 0,
+    wholesalePrice: wholesale,
+    active: true,
+  });
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      const key = issue.path[0];
+      if (key === "name" || key === "category") errors[key] ??= issue.message;
+    }
+  }
+  if (variants.length === 0)
+    errors.variants = "Elige al menos una talla y un color";
+  if (Object.keys(errors).length > 0 || !parsed.success)
+    return { ok: false, errors };
+  return { ok: true, product: parsed.data };
 }
