@@ -193,19 +193,17 @@ export function QuoteSummary({
         aria-live="polite"
         className="sticky bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center justify-between border-t border-neutral-200 bg-white px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]"
       >
-        <div>
+        <div className="min-w-0">
           <p className="text-xs text-neutral-600">
             Total · {summary.qty} {summary.qty === 1 ? "prenda" : "prendas"}
           </p>
-        </div>
-        <div className="flex items-center gap-3">
           <Money
             cents={pricing.total}
             {...money}
-            className="text-2xl font-extrabold text-pink-700"
+            className="text-xl font-extrabold text-pink-700"
           />
-          {action}
         </div>
+        {action}
       </div>
     </section>
   );

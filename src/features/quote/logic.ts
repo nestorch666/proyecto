@@ -1,3 +1,4 @@
+import type { CreateOrderInput } from "../../data";
 import { toCents } from "../../domain/money";
 import {
   computePricing,
@@ -207,4 +208,95 @@ export function toQuoteMessageInput(
     locale: settings.locale,
     reservationDays: settings.reservationDays,
   };
+}
+
+// ------------------------------------------------- 4.4 · guardar como pedido
+
+export type SaveMode = "quoted" | "reserved" | "delivered";
+
+/** Fecha local `YYYY-MM-DD` (el formato del `<input type="date">`). */
+export function toDateInput(date: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`;
+}
+
+/** Fecha límite por defecto: hoy + días de apartado de la tienda. */
+export function defaultDueDate(now: Date, reservationDays: number): string {
+  const d = new Date(now);
+  d.setDate(d.getDate() + reservationDays);
+  return toDateInput(d);
+}
+
+/** `YYYY-MM-DD` (local) a ISO, al final de ese día. */
+export function dueDateToISO(dateInput: string): string {
+  const [y, m, d] = dateInput.split("-").map(Number);
+  return new Date(y, m - 1, d, 23, 59, 59).toISOString();
+}
+
+export type ReservationCheck = {
+  /** Abono en centavos (0 si no hay). */
+  deposit: number;
+  depositError?: string;
+  dueDateError?: string;
+};
+
+/** Valida el abono inicial (opcional, ≤ total) y la fecha límite (no pasada). */
+export function validateReservation(input: {
+  total: number;
+  depositText: string;
+  dueDate: string;
+  now: Date;
+}): ReservationCheck {
+  const deposit = parseMoneyInput(input.depositText);
+  const result: ReservationCheck = { deposit };
+  if (input.depositText.trim() !== "" && deposit === 0) {
+    result.depositError = "Escribe un monto válido o déjalo vacío";
+  } else if (deposit > input.total) {
+    result.depositError = "El abono no puede superar el total";
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.dueDate)) {
+    result.dueDateError = "Elige la fecha límite";
+  } else if (input.dueDate < toDateInput(input.now)) {
+    result.dueDateError = "La fecha no puede ser anterior a hoy";
+  }
+  return result;
+}
+
+/** Borrador → entrada del repositorio (el repo recalcula precios con las mismas reglas). */
+export function toCreateOrderInput(
+  draft: Pick<
+    QuoteDraft,
+    "customer" | "lines" | "deliveryFee" | "discount" | "channel"
+  >,
+  mode: SaveMode,
+  extra: Pick<CreateOrderInput, "dueDate" | "initialPayment"> = {},
+): CreateOrderInput {
+  return {
+    customerId: draft.customer?.id,
+    channel: draft.channel,
+    items: draft.lines.map((l) => ({ variantId: l.variant.id, qty: l.qty })),
+    deliveryFee: draft.deliveryFee,
+    discount: draft.discount,
+    status: mode,
+    ...extra,
+  };
+}
+
+/** "Camisa (M, Azul): pediste 3 y quedan 1" para cada variante sin stock suficiente. */
+export function describeStockShortage(
+  shortages: readonly {
+    variantId: string;
+    requested: number;
+    available: number;
+  }[],
+  lines: readonly DraftLine[],
+): string {
+  const parts = shortages.map((s) => {
+    const line = lines.find((l) => l.variant.id === s.variantId);
+    const name = line
+      ? `${line.product.name} (${line.variant.size}, ${line.variant.color})`
+      : "Una prenda";
+    return `${name}: pediste ${s.requested} y quedan ${s.available}`;
+  });
+  return `No hay stock suficiente. ${parts.join("; ")}.`;
 }

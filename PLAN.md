@@ -97,7 +97,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `src/lib/whatsapp.ts` + test, `features/quote/components/QuoteMessagePreview.tsx`.
   - Listo: tests con acentos, emojis y "&" codificados bien; el enlace abre WhatsApp con el texto en un celular real; copiar muestra toast.
 
-- [ ] **4.4 Guardar cotización como pedido**
+- [x] **4.4 Guardar cotización como pedido**
   - Objetivo: acciones finales: "Guardar como Cotizado", "Apartar" (pide abono inicial opcional y fecha límite) y "Vendido/Entregado". Limpia el borrador y navega al pedido.
   - Archivos: `features/quote/pages/QuotePage.tsx`, `features/orders/hooks.ts` (`useCreateOrder`, `useTransitionOrder`).
   - Listo: "Apartar" descuenta stock (visible en catálogo); el pedido aparece en el embudo en la columna correcta con número correlativo.
@@ -213,3 +213,5 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 - Recordatorios automáticos (WhatsApp Business API).
 - Reportes semanales/mensuales y exportación.
 - 7.1: agregar `paymentInfo` (datos de pago) a `StoreSettings` y pasarlo en `toQuoteMessageInput`; `buildQuoteMessage` ya soporta el marcador `{pago}` y lo omite si está vacío.
+- 5.2: `features/orders/pages/OrderDetailPage.tsx` (4.4) es un detalle PROVISIONAL de solo lectura; reemplazarlo con totales, pagos, historial y transiciones. 5.1 debe mostrar en el embudo los pedidos creados desde el cotizador (ya hay tests de repo que lo cubren).
+

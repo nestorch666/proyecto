@@ -37,6 +37,11 @@ export function useOrderPayments(orderId: string | undefined) {
   });
 }
 
+/**
+ * Crea el pedido. Con `status` "reserved" o "delivered" mueve el stock en la misma
+ * operación (lanza `OrderTransitionError` o `InvalidPaymentError` sin crear nada).
+ * Invalida pedidos, catálogo (stock) y métricas; la ficha del cliente se deriva de pedidos.
+ */
 export function useCreateOrder() {
   const qc = useQueryClient();
   return useMutation({
@@ -44,6 +49,7 @@ export function useCreateOrder() {
       getRepositories().orders.create(input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: orderKeys.all });
+      qc.invalidateQueries({ queryKey: productKeys.all });
       qc.invalidateQueries({ queryKey: ["metrics"] });
     },
   });
@@ -58,6 +64,7 @@ export function useTransitionOrder() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: orderKeys.all });
       qc.invalidateQueries({ queryKey: productKeys.all });
+      qc.invalidateQueries({ queryKey: ["metrics"] });
     },
   });
 }

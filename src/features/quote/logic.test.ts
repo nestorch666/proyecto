@@ -6,10 +6,15 @@ import {
   buildDiscount,
   type DraftProduct,
   type DraftVariant,
+  defaultDueDate,
+  describeStockShortage,
+  dueDateToISO,
   parseMoneyInput,
   qtyInDraft,
   summarizeDraft,
+  toCreateOrderInput,
   toQuoteMessageInput,
+  validateReservation,
 } from "./logic";
 import { useQuoteStore } from "./store";
 
@@ -222,5 +227,130 @@ describe("4.3 · toQuoteMessageInput", () => {
     expect(input.deliveryFee).toBe(500);
     expect(input.discount).toBe(1000);
     expect(input.total).toBe(20500);
+  });
+});
+
+describe("4.4 · guardar como pedido", () => {
+  const NOW = new Date(2026, 11, 5, 10, 0, 0); // 5 dic 2026, hora local
+
+  it("defaultDueDate suma los días de apartado (local, YYYY-MM-DD)", () => {
+    expect(defaultDueDate(NOW, 7)).toBe("2026-12-12");
+    expect(defaultDueDate(new Date(2026, 11, 28), 7)).toBe("2027-01-04");
+  });
+
+  it("dueDateToISO es el final de ese día local", () => {
+    const d = new Date(dueDateToISO("2026-12-12"));
+    expect([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()]).toEqual([
+      2026, 11, 12, 23,
+    ]);
+  });
+
+  it("validateReservation: abono opcional, ≤ total; fecha no pasada", () => {
+    const ok = validateReservation({
+      total: 10000,
+      depositText: "",
+      dueDate: "2026-12-05",
+      now: NOW,
+    });
+    expect(ok).toEqual({ deposit: 0 });
+    expect(
+      validateReservation({
+        total: 10000,
+        depositText: "30,50",
+        dueDate: "2026-12-06",
+        now: NOW,
+      }),
+    ).toEqual({ deposit: 3050 });
+    expect(
+      validateReservation({
+        total: 10000,
+        depositText: "100",
+        dueDate: "2026-12-06",
+        now: NOW,
+      }).deposit,
+    ).toBe(10000); // igual al total es válido
+    expect(
+      validateReservation({
+        total: 10000,
+        depositText: "100,01",
+        dueDate: "2026-12-06",
+        now: NOW,
+      }).depositError,
+    ).toMatch(/superar/);
+    expect(
+      validateReservation({
+        total: 10000,
+        depositText: "abc",
+        dueDate: "2026-12-06",
+        now: NOW,
+      }).depositError,
+    ).toBeDefined();
+    expect(
+      validateReservation({
+        total: 10000,
+        depositText: "",
+        dueDate: "2026-12-04",
+        now: NOW,
+      }).dueDateError,
+    ).toMatch(/anterior/);
+    expect(
+      validateReservation({
+        total: 10000,
+        depositText: "",
+        dueDate: "",
+        now: NOW,
+      }).dueDateError,
+    ).toBeDefined();
+  });
+
+  it("toCreateOrderInput mapea cliente, ítems, delivery, descuento y modo", () => {
+    const lines = addLine([], jean, v("v1", 5), 2).lines;
+    const input = toCreateOrderInput(
+      {
+        customer: customer([]),
+        lines,
+        deliveryFee: 500,
+        discount: { type: "percent", value: 10 },
+        channel: "instagram",
+      },
+      "reserved",
+      {
+        dueDate: "2026-12-12T23:59:59.000Z",
+        initialPayment: { amount: 100, method: "efectivo" },
+      },
+    );
+    expect(input).toEqual({
+      customerId: "c1",
+      channel: "instagram",
+      items: [{ variantId: "v1", qty: 2 }],
+      deliveryFee: 500,
+      discount: { type: "percent", value: 10 },
+      status: "reserved",
+      dueDate: "2026-12-12T23:59:59.000Z",
+      initialPayment: { amount: 100, method: "efectivo" },
+    });
+    expect(
+      toCreateOrderInput(
+        { customer: null, lines, deliveryFee: 0, channel: "whatsapp" },
+        "quoted",
+      ).customerId,
+    ).toBeUndefined();
+  });
+
+  it("describeStockShortage nombra prenda, talla y color", () => {
+    const lines = addLine([], jean, v("v1", 5), 3).lines;
+    const msg = describeStockShortage(
+      [{ variantId: "v1", requested: 3, available: 1 }],
+      lines,
+    );
+    expect(msg).toBe(
+      "No hay stock suficiente. Jean (M, Azul): pediste 3 y quedan 1.",
+    );
+    expect(
+      describeStockShortage(
+        [{ variantId: "zz", requested: 1, available: 0 }],
+        lines,
+      ),
+    ).toContain("Una prenda");
   });
 });

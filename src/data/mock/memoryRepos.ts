@@ -253,23 +253,69 @@ export function createMemoryRepos(
           deliveryFee: input.deliveryFee,
           discount: input.discount,
         });
-        const stamp = now().toISOString();
+        const status = input.status ?? "quoted";
+        const initialPayment = input.initialPayment;
+        if (initialPayment && initialPayment.amount > pricing.total) {
+          throw new InvalidPaymentError("El abono supera el total");
+        }
+
+        // Apartar / entregar al crear: se valida y descuenta el stock antes de guardar nada.
+        const stockEffect =
+          status === "reserved" || status === "delivered"
+            ? planTransition(
+                "quoted",
+                status,
+                items,
+                Object.fromEntries(state.variants.map((v) => [v.id, v.stock])),
+              )
+            : undefined;
+        if (stockEffect && !stockEffect.ok) {
+          throw new OrderTransitionError(stockEffect.error);
+        }
+
+        const date = now();
+        const stamp = date.toISOString();
+        const orderId = newId();
         const order: Order = OrderSchema.parse({
-          id: newId(),
+          id: orderId,
           number: nextOrderNumber(),
           customerId: input.customerId,
-          status: input.status ?? "quoted",
+          status,
           channel: input.channel,
           items,
           deliveryFee: pricing.deliveryFee,
           discount: pricing.discount,
           total: pricing.total,
-          paidAmount: 0,
+          paidAmount: initialPayment?.amount ?? 0,
+          dueDate:
+            status === "reserved"
+              ? (input.dueDate ??
+                new Date(
+                  date.getTime() +
+                    state.settings.reservationDays * 24 * 60 * 60_000,
+                ).toISOString())
+              : undefined,
           createdAt: stamp,
           updatedAt: stamp,
           statusChangedAt: stamp,
         });
+        const payment = initialPayment
+          ? PaymentSchema.parse({
+              id: newId(),
+              orderId,
+              amount: initialPayment.amount,
+              method: initialPayment.method,
+              createdAt: stamp,
+            })
+          : undefined;
+
+        if (stockEffect?.ok) {
+          for (const { variantId, delta } of stockEffect.effect.deltas) {
+            find(state.variants, variantId, "Variante").stock += delta;
+          }
+        }
         state.orders.push(order);
+        if (payment) state.payments.push(payment);
         return order;
       }),
     transition: (orderId, to) =>

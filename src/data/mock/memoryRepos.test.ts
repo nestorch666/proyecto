@@ -177,6 +177,98 @@ describe("pedidos y stock", () => {
     expect(await stockOf(repos, id)).toBe(0);
   });
 
+  describe("crear directamente apartado o entregado (4.4)", () => {
+    const id = "var_camiseta_S_blanco";
+
+    it("apartado: descuenta stock, número correlativo, abono inicial y fecha límite", async () => {
+      const repos = make();
+      const before = await stockOf(repos, id);
+      const dueDate = "2026-12-10T23:59:59.000Z";
+      const o = await repos.orders.create({
+        channel: "whatsapp",
+        items: [{ variantId: id, qty: 2 }],
+        status: "reserved",
+        dueDate,
+        initialPayment: { amount: 10_000, method: "transferencia" },
+      });
+      expect(o.status).toBe("reserved");
+      expect(o.number).toBe("#0022");
+      expect(o.dueDate).toBe(dueDate);
+      expect(o.paidAmount).toBe(10_000);
+      expect(await stockOf(repos, id)).toBe(before - 2);
+      const payments = await repos.orders.listPayments(o.id);
+      expect(payments).toHaveLength(1);
+      expect(payments[0]).toMatchObject({
+        amount: 10_000,
+        method: "transferencia",
+      });
+      expect((await repos.orders.list("reserved"))[0].id).toBe(o.id);
+    });
+
+    it("apartado sin fecha usa los días de apartado de la tienda", async () => {
+      const repos = make();
+      const o = await repos.orders.create({
+        channel: "whatsapp",
+        items: [{ variantId: id, qty: 1 }],
+        status: "reserved",
+      });
+      expect(o.dueDate).toBe(
+        new Date(NOW.getTime() + 7 * 86_400_000).toISOString(),
+      );
+    });
+
+    it("entregado: descuenta stock y registra el pago completo", async () => {
+      const repos = make();
+      const before = await stockOf(repos, id);
+      const o = await repos.orders.create({
+        channel: "tienda",
+        items: [{ variantId: id, qty: 1 }],
+        status: "delivered",
+        initialPayment: { amount: 35_000, method: "efectivo" },
+      });
+      expect(o.status).toBe("delivered");
+      expect(o.dueDate).toBeUndefined();
+      expect(o.paidAmount).toBe(o.total);
+      expect(await stockOf(repos, id)).toBe(before - 1);
+    });
+
+    it("sin stock suficiente falla sin crear pedido ni mover stock", async () => {
+      const repos = make();
+      const jean = "var_jean_30_negro"; // stock 0
+      const ordersBefore = (await repos.orders.list()).length;
+      const err = await repos.orders
+        .create({
+          channel: "whatsapp",
+          items: [{ variantId: jean, qty: 1 }],
+          status: "reserved",
+          initialPayment: { amount: 1_000, method: "efectivo" },
+        })
+        .catch((e) => e);
+      expect(err).toBeInstanceOf(OrderTransitionError);
+      expect((err as OrderTransitionError).detail.code).toBe(
+        "insufficient_stock",
+      );
+      expect((await repos.orders.list()).length).toBe(ordersBefore);
+      expect(await stockOf(repos, jean)).toBe(0);
+    });
+
+    it("un abono mayor al total falla sin crear pedido", async () => {
+      const repos = make();
+      const before = await stockOf(repos, id);
+      const err = await repos.orders
+        .create({
+          channel: "whatsapp",
+          items: [{ variantId: id, qty: 1 }],
+          status: "reserved",
+          initialPayment: { amount: 999_999, method: "efectivo" },
+        })
+        .catch((e) => e);
+      expect(err).toBeInstanceOf(InvalidPaymentError);
+      expect(await stockOf(repos, id)).toBe(before);
+      expect((await repos.orders.list()).length).toBe(21);
+    });
+  });
+
   it("transición inválida lanza error tipado", async () => {
     const repos = make();
     const delivered = (await repos.orders.list("delivered"))[0];
