@@ -158,9 +158,9 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `vite.config.ts`, `public/manifest.webmanifest`, `public/icons/*`.
   - Listo: URL pública abre en celular, se instala en pantalla de inicio, Lighthouse móvil ≥ 90 en Performance y Accesibilidad.
 
-- [ ] **7.3b Deploy de la demo en Vercel** (lo hace la persona dueña del repo)
+- [x] **7.3b Deploy de la demo en Vercel** (lo hace la persona dueña del repo)
   - Objetivo: conectar `nestorch666/proyecto` en vercel.com (Add New → Project, framework Vite; `vercel.json` ya fija `VITE_DATA_SOURCE=mock`, el rewrite SPA y las cabeceras de caché).
-  - Listo: la URL pública abre en el celular, "Añadir a pantalla de inicio" instala la app con el ícono "CT" y Lighthouse móvil sobre esa URL da ≥ 90 en Performance y Accesibilidad (local: 98 / 100).
+  - Listo: la URL pública abre en el celular, "Añadir a pantalla de inicio" instala la app con el ícono "CT" y Lighthouse móvil sobre esa URL da ≥ 90 en Performance y Accesibilidad (local: 98 / 100). Hecho: https://crm-tienda-one.vercel.app — Lighthouse móvil 99 / 100 / 100 (Performance / Accesibilidad / Buenas prácticas); instalable y operativa sin red. Falta solo confirmar la instalación en el celular real (7.4).
 
 - [ ] **7.4 Validación con tienda real (sin código)**
   - Objetivo: sesión de 30 min con 1–2 vendedoras usando la demo; medir tiempo de cotización y anotar fricciones.
