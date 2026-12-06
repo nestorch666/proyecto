@@ -15,6 +15,7 @@ import type {
   StoreSettings,
   Variant,
 } from "../../domain/schemas";
+import { DEFAULT_WHATSAPP_TEMPLATE } from "../../domain/settings";
 
 /**
  * Datos de prueba: tienda de ropa casual/urbana en Nicaragua.
@@ -38,9 +39,10 @@ export const SEED_SETTINGS: StoreSettings = {
   currency: "NIO",
   locale: "es-NI",
   defaultDeliveryFee: 6_000, // C$ 60 dentro de Managua
-  whatsappTemplate:
-    "Hola {cliente} 👋 Te comparto tu cotización de {tienda}:\n{items}\nTotal: {total}\n{apartado}\n{pago}\n¿Te la aparto?",
+  whatsappTemplate: DEFAULT_WHATSAPP_TEMPLATE,
   reservationDays: 7,
+  paymentInfo:
+    "Transferencia a Casa Urbana\nBAC cuenta 3012-4455-66 (C$)\nPago móvil: 8888-0000",
 };
 
 // ---------------------------------------------------------------- Productos
@@ -422,7 +424,7 @@ const ORDER_SPECS: OrderSpec[] = [
     deliveryFee: 12_000,
     createdMinutesAgo: 5 * 1440,
     changedMinutesAgo: 5 * 1440,
-    dueInDays: 2,
+    dueInDays: -1,
     payments: [
       { amount: 150_000, method: "transferencia", minutesAgo: 5 * 1440 },
     ],
@@ -438,7 +440,7 @@ const ORDER_SPECS: OrderSpec[] = [
     deliveryFee: 6_000,
     createdMinutesAgo: 4 * 1440,
     changedMinutesAgo: 4 * 1440,
-    dueInDays: 3,
+    dueInDays: 2,
     payments: [{ amount: 40_000, method: "efectivo", minutesAgo: 4 * 1440 }],
   },
   {

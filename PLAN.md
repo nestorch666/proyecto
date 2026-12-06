@@ -126,32 +126,41 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 
 ### Fase 6 · Panel del día
 
-- [ ] **6.1 Cálculo de métricas**
+- [x] **6.1 Cálculo de métricas**
   - Objetivo: funciones puras: ventas cerradas hoy (cantidad y monto), dinero en apartados, por cobrar, apartados por vencer (≤ 2 días), tallas más consultadas (top 5, hoy / 7 días), stock bajo (≤ 2 unidades).
   - Archivos: `features/dashboard/logic.ts` + test, `data/repositories.ts` (`MetricsRepo`), mock.
   - Listo: tests con fecha fija (fake timers) dan los valores esperados del seed.
 
-- [ ] **6.2 Pantalla Inicio**
+- [x] **6.2 Pantalla Inicio**
   - Objetivo: tarjetas KPI, barras simples de tallas (CSS, sin librería de gráficos), lista "Apartados por vencer" y "Stock bajo", accesos rápidos (Cotizar, Registrar consulta, Nuevo cliente).
   - Archivos: `features/dashboard/pages/DashboardPage.tsx`, `components/KpiCard.tsx`, `components/SizeBars.tsx`.
   - Listo: cerrar una venta en el cotizador actualiza el panel al volver, sin recargar; carga con skeleton.
 
 ### Fase 7 · Pulido y validación de la demo
 
-- [ ] **7.1 Ajustes y modo demo**
+- [x] **7.1 Ajustes y modo demo**
   - Objetivo: pantalla Ajustes (nombre tienda, moneda, delivery por defecto, días de apartado, plantilla de mensaje, datos de pago); persistencia opcional del mock en `localStorage`; botón "Reiniciar demo".
   - Archivos: `features/settings/pages/SettingsPage.tsx`, `data/mock/persistence.ts`.
   - Listo: cambiar moneda cambia el formato en toda la app; recargar conserva cambios; "Reiniciar demo" vuelve al seed.
 
-- [ ] **7.2 Smoke test E2E + revisión móvil**
+- [x] **7.2 Smoke test E2E + revisión móvil**
   - Objetivo: Playwright (viewport iPhone) recorre: crear cliente → cotizar 2 prendas → apartar → abonar → entregar → ver panel. Revisión de tap targets, foco y textos.
   - Archivos: `playwright.config.ts`, `tests/e2e/sales-flow.spec.ts`.
   - Listo: `npm run test:e2e` pasa en local; lista de problemas de UX encontrados anotada en "Pendientes".
 
-- [ ] **7.3 PWA y deploy de la demo**
+- [x] **7.2b Botón "Nuevo cliente" en Clientes** (hallazgo de 7.2)
+  - Objetivo: poder crear un cliente desde la pantalla Clientes: botón junto al título y acción en el estado vacío, reutilizando `CustomerSheet` (sin cambios en dominio ni datos).
+  - Archivos: `features/customers/pages/CustomersPage.tsx`, `tests/e2e/sales-flow.spec.ts`.
+  - Listo: crear un cliente desde Clientes lo muestra en la lista; con 0 clientes el estado vacío ofrece la acción; teléfono duplicado ofrece abrir al existente.
+
+- [x] **7.3 PWA y deploy de la demo** (parte de código; el deploy es 7.3b)
   - Objetivo: manifest + íconos + `vite-plugin-pwa` (instalable, cache de assets); deploy en Vercel con `VITE_DATA_SOURCE=mock`.
   - Archivos: `vite.config.ts`, `public/manifest.webmanifest`, `public/icons/*`.
   - Listo: URL pública abre en celular, se instala en pantalla de inicio, Lighthouse móvil ≥ 90 en Performance y Accesibilidad.
+
+- [ ] **7.3b Deploy de la demo en Vercel** (lo hace la persona dueña del repo)
+  - Objetivo: conectar `nestorch666/proyecto` en vercel.com (Add New → Project, framework Vite; `vercel.json` ya fija `VITE_DATA_SOURCE=mock`, el rewrite SPA y las cabeceras de caché).
+  - Listo: la URL pública abre en el celular, "Añadir a pantalla de inicio" instala la app con el ícono "CT" y Lighthouse móvil sobre esa URL da ≥ 90 en Performance y Accesibilidad (local: 98 / 100).
 
 - [ ] **7.4 Validación con tienda real (sin código)**
   - Objetivo: sesión de 30 min con 1–2 vendedoras usando la demo; medir tiempo de cotización y anotar fricciones.
@@ -208,9 +217,13 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 ---
 
 ## Pendientes / ideas (fuera de alcance actual)
+- Más monedas en Ajustes (hoy solo NIO y USD; añadir en `CURRENCY_OPTIONS`).
+- UX (hallazgos 7.2): cotizar y enviar a un cliente existente con 2 prendas toma exactamente 8 toques (meta ≤ 8, sin margen). Idea: tras elegir una prenda, mantener abierto el buscador o ofrecer "Agregar otra" para ahorrar un toque.
+- UX (hallazgos 7.2): `Escape` en escritorio cierra a la vez las hojas anidadas (ej. talla sobre consulta); cerrar solo la de arriba.
+- E2E: el test de foco solo verifica el primer `Tab` de cada pantalla; ampliar a recorridos completos si hace falta.
+- Íconos y nombre de la PWA son fijos del despliegue (monograma "CT" provisional en `public/icons/`; reemplazar los PNG y `icon.svg` por el logo real). Con varias tiendas (Etapa 2) un ícono por tienda exigiría un manifest dinámico.
 - Catálogo público compartible por link.
 - Varios usuarios por tienda con roles (dueña / vendedora).
 - Recordatorios automáticos (WhatsApp Business API).
 - Reportes semanales/mensuales y exportación.
-- 7.1: agregar `paymentInfo` (datos de pago) a `StoreSettings` y pasarlo en `toQuoteMessageInput`; `buildQuoteMessage` ya soporta el marcador `{pago}` y lo omite si está vacío.
 

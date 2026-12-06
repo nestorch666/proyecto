@@ -1,31 +1,105 @@
 import { createBrowserRouter } from "react-router";
-import { CatalogPage } from "../features/catalog/pages/CatalogPage";
-import { ProductDetailPage } from "../features/catalog/pages/ProductDetailPage";
-import { ProductFormPage } from "../features/catalog/pages/ProductFormPage";
-import { CustomerDetailPage } from "../features/customers/pages/CustomerDetailPage";
-import { CustomersPage } from "../features/customers/pages/CustomersPage";
+import { Skeleton } from "../components/ui/Skeleton";
 import { DashboardPage } from "../features/dashboard/pages/DashboardPage";
-import { UiKitPage } from "../features/dev/UiKitPage";
-import { OrderDetailPage } from "../features/orders/pages/OrderDetailPage";
-import { OrdersPage } from "../features/orders/pages/OrdersPage";
-import { QuotePage } from "../features/quote/pages/QuotePage";
 import { AppShell } from "./AppShell";
+
+/** Pantallas con carga diferida: cada ruta baja su código solo al visitarla. */
+const lazyPage = (
+  load: () => Promise<Record<string, React.ComponentType>>,
+  name: string,
+) => ({
+  lazy: async () => ({ Component: (await load())[name] }),
+});
+
+function ShellFallback() {
+  return (
+    <div className="mx-auto min-h-dvh max-w-md bg-white p-4" aria-busy="true">
+      <Skeleton className="h-6 w-40" />
+      <Skeleton className="mt-4 h-32 w-full" />
+    </div>
+  );
+}
 
 export const router = createBrowserRouter([
   {
     element: <AppShell />,
+    HydrateFallback: ShellFallback,
     children: [
       { index: true, element: <DashboardPage /> },
-      { path: "catalogo", element: <CatalogPage /> },
-      { path: "catalogo/nuevo", element: <ProductFormPage /> },
-      { path: "catalogo/:productId", element: <ProductDetailPage /> },
-      { path: "catalogo/:productId/editar", element: <ProductFormPage /> },
-      { path: "cotizar", element: <QuotePage /> },
-      { path: "pedidos", element: <OrdersPage /> },
-      { path: "pedidos/:orderId", element: <OrderDetailPage /> },
-      { path: "dev/ui", element: <UiKitPage /> },
-      { path: "clientes", element: <CustomersPage /> },
-      { path: "clientes/:customerId", element: <CustomerDetailPage /> },
+      {
+        path: "catalogo",
+        ...lazyPage(
+          () => import("../features/catalog/pages/CatalogPage"),
+          "CatalogPage",
+        ),
+      },
+      {
+        path: "catalogo/nuevo",
+        ...lazyPage(
+          () => import("../features/catalog/pages/ProductFormPage"),
+          "ProductFormPage",
+        ),
+      },
+      {
+        path: "catalogo/:productId",
+        ...lazyPage(
+          () => import("../features/catalog/pages/ProductDetailPage"),
+          "ProductDetailPage",
+        ),
+      },
+      {
+        path: "catalogo/:productId/editar",
+        ...lazyPage(
+          () => import("../features/catalog/pages/ProductFormPage"),
+          "ProductFormPage",
+        ),
+      },
+      {
+        path: "cotizar",
+        ...lazyPage(
+          () => import("../features/quote/pages/QuotePage"),
+          "QuotePage",
+        ),
+      },
+      {
+        path: "pedidos",
+        ...lazyPage(
+          () => import("../features/orders/pages/OrdersPage"),
+          "OrdersPage",
+        ),
+      },
+      {
+        path: "pedidos/:orderId",
+        ...lazyPage(
+          () => import("../features/orders/pages/OrderDetailPage"),
+          "OrderDetailPage",
+        ),
+      },
+      {
+        path: "clientes",
+        ...lazyPage(
+          () => import("../features/customers/pages/CustomersPage"),
+          "CustomersPage",
+        ),
+      },
+      {
+        path: "clientes/:customerId",
+        ...lazyPage(
+          () => import("../features/customers/pages/CustomerDetailPage"),
+          "CustomerDetailPage",
+        ),
+      },
+      {
+        path: "ajustes",
+        ...lazyPage(
+          () => import("../features/settings/pages/SettingsPage"),
+          "SettingsPage",
+        ),
+      },
+      {
+        path: "dev/ui",
+        ...lazyPage(() => import("../features/dev/UiKitPage"), "UiKitPage"),
+      },
     ],
   },
 ]);

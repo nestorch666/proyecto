@@ -137,6 +137,8 @@ export type OrderMessageInput = Pricing & {
   paidAmount: number;
   /** ISO; se muestra solo en apartados. */
   dueDate?: string;
+  /** Datos de pago; se incluyen solo en apartados con saldo pendiente. */
+  paymentInfo?: string;
 };
 
 /** Resumen de un pedido existente para el cliente (texto fijo, no la plantilla de cotización). */
@@ -156,6 +158,8 @@ export function buildOrderMessage(input: OrderMessageInput): string {
     parts.push(`Pagado: ${money(input.paidAmount)}`);
     parts.push(`Saldo: *${money(balance)}*`);
     if (input.dueDate) parts.push(`Fecha límite: ${formatDate(input.dueDate)}`);
+    const info = input.paymentInfo?.trim();
+    if (balance > 0 && info) parts.push(`Datos de pago:\n${info}`);
   }
   if (input.status === "delivered") parts.push("¡Gracias por tu compra! 🙌");
   return wellFormed(parts.join("\n"));

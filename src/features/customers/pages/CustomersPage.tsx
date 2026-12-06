@@ -1,22 +1,29 @@
-import { Users } from "lucide-react";
+import { Plus, Users } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router";
+import { Button } from "../../../components/ui/Button";
 import { Chip } from "../../../components/ui/Chip";
 import { EmptyState } from "../../../components/ui/EmptyState";
 import { SearchInput } from "../../../components/ui/SearchInput";
 import { Skeleton } from "../../../components/ui/Skeleton";
+import { useToast } from "../../../components/ui/toastContext";
 import { customerTagLabel } from "../../../domain/labels";
 import { useOrders } from "../../orders/hooks";
 import { useSettings } from "../../settings/hooks";
 import { CustomerRow } from "../components/CustomerRow";
+import { CustomerSheet } from "../components/CustomerSheet";
 import { useCustomers } from "../hooks";
 import { collectTags, filterCustomers, summarizeCustomers } from "../logic";
 
 export function CustomersPage() {
+  const toast = useToast();
+  const navigate = useNavigate();
   const customers = useCustomers();
   const orders = useOrders();
   const settings = useSettings();
   const [query, setQuery] = useState("");
   const [tag, setTag] = useState<string | null>(null);
+  const [newOpen, setNewOpen] = useState(false);
 
   const all = customers.data ?? [];
   const tags = useMemo(() => collectTags(all), [all]);
@@ -31,7 +38,12 @@ export function CustomersPage() {
 
   return (
     <section className="space-y-3">
-      <h1 className="text-xl font-bold">Clientes</h1>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-xl font-bold">Clientes</h1>
+        <Button className="min-h-11 px-4" onClick={() => setNewOpen(true)}>
+          <Plus size={18} aria-hidden /> Nuevo cliente
+        </Button>
+      </div>
       <SearchInput
         value={query}
         onChange={setQuery}
@@ -66,11 +78,15 @@ export function CustomersPage() {
           title={all.length === 0 ? "Aún no hay clientes" : "Sin resultados"}
           description={
             all.length === 0
-              ? "Los clientes aparecerán aquí."
+              ? "Agrega tu primer cliente para cotizar y escribirle por WhatsApp."
               : "Prueba con otro nombre, teléfono o etiqueta."
           }
           action={
-            all.length > 0 ? (
+            all.length === 0 ? (
+              <Button onClick={() => setNewOpen(true)}>
+                <Plus size={18} aria-hidden /> Nuevo cliente
+              </Button>
+            ) : (
               <button
                 type="button"
                 className="min-h-11 rounded-xl border border-neutral-300 bg-white px-4 font-medium"
@@ -81,7 +97,7 @@ export function CustomersPage() {
               >
                 Limpiar filtros
               </button>
-            ) : undefined
+            )
           }
         />
       ) : (
@@ -97,6 +113,12 @@ export function CustomersPage() {
           ))}
         </ul>
       )}
+      <CustomerSheet
+        open={newOpen}
+        onClose={() => setNewOpen(false)}
+        onSaved={(c) => toast.show(`Cliente ${c.name} guardado`)}
+        onOpenExisting={(c) => navigate(`/clientes/${c.id}`)}
+      />
     </section>
   );
 }

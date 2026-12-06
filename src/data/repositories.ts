@@ -1,3 +1,4 @@
+import type { DashboardMetrics } from "../domain/metrics";
 import type { TransitionError } from "../domain/orderStatus";
 import type { DiscountInput } from "../domain/pricing";
 import type {
@@ -88,6 +89,8 @@ export interface SettingsRepo {
 
 export interface MetricsRepo {
   counts(): Promise<Counts>;
+  /** Métricas del panel de Inicio calculadas con la fecha actual del repositorio. */
+  dashboard(): Promise<DashboardMetrics>;
 }
 
 export type Repositories = {

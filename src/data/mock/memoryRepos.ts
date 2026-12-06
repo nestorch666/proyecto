@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { computeDashboard } from "../../domain/metrics";
 import { planTransition } from "../../domain/orderStatus";
 import {
   computePricing,
@@ -422,6 +423,15 @@ export function createMemoryRepos(
         customers: state.customers.length,
         orders: state.orders.length,
       })),
+    dashboard: () =>
+      read(() =>
+        computeDashboard({
+          orders: state.orders,
+          products: state.products,
+          variants: state.variants,
+          now: now(),
+        }),
+      ),
   };
 
   return {
