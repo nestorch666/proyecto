@@ -116,6 +116,8 @@ export const StoreSettingsSchema = z.object({
   defaultDeliveryFee: cents,
   whatsappTemplate: z.string(),
   reservationDays: z.number().int().min(1),
+  /** Datos de pago (banco, cuenta, titular); alimentan el marcador {pago}. */
+  paymentInfo: z.string().default(""),
 });
 
 export type OrderStatus = z.infer<typeof OrderStatusSchema>;

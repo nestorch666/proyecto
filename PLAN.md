@@ -138,7 +138,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 
 ### Fase 7 · Pulido y validación de la demo
 
-- [ ] **7.1 Ajustes y modo demo**
+- [x] **7.1 Ajustes y modo demo**
   - Objetivo: pantalla Ajustes (nombre tienda, moneda, delivery por defecto, días de apartado, plantilla de mensaje, datos de pago); persistencia opcional del mock en `localStorage`; botón "Reiniciar demo".
   - Archivos: `features/settings/pages/SettingsPage.tsx`, `data/mock/persistence.ts`.
   - Listo: cambiar moneda cambia el formato en toda la app; recargar conserva cambios; "Reiniciar demo" vuelve al seed.
@@ -208,9 +208,9 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 ---
 
 ## Pendientes / ideas (fuera de alcance actual)
+- Más monedas en Ajustes (hoy solo NIO y USD; añadir en `CURRENCY_OPTIONS`).
 - Catálogo público compartible por link.
 - Varios usuarios por tienda con roles (dueña / vendedora).
 - Recordatorios automáticos (WhatsApp Business API).
 - Reportes semanales/mensuales y exportación.
-- 7.1: agregar `paymentInfo` (datos de pago) a `StoreSettings` y pasarlo en `toQuoteMessageInput`; `buildQuoteMessage` ya soporta el marcador `{pago}` y lo omite si está vacío.
 

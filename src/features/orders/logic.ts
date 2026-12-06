@@ -304,7 +304,8 @@ export function statusHistory(
 export function toOrderMessageInput(
   order: Order,
   customer: Pick<Customer, "name"> | undefined,
-  settings: Pick<StoreSettings, "storeName" | "currency" | "locale">,
+  settings: Pick<StoreSettings, "storeName" | "currency" | "locale"> &
+    Partial<Pick<StoreSettings, "paymentInfo">>,
 ): OrderMessageInput {
   return {
     orderNumber: order.number,
@@ -324,6 +325,7 @@ export function toOrderMessageInput(
     total: order.total,
     paidAmount: order.paidAmount,
     dueDate: order.dueDate,
+    paymentInfo: settings.paymentInfo,
     currency: settings.currency,
     locale: settings.locale,
   };

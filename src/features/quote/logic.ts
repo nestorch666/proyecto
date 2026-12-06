@@ -195,7 +195,8 @@ export function toQuoteMessageInput(
   settings: Pick<
     StoreSettings,
     "whatsappTemplate" | "storeName" | "currency" | "locale" | "reservationDays"
-  >,
+  > &
+    Partial<Pick<StoreSettings, "paymentInfo">>,
 ): QuoteMessageInput {
   return {
     template: settings.whatsappTemplate,
@@ -215,6 +216,7 @@ export function toQuoteMessageInput(
     currency: settings.currency,
     locale: settings.locale,
     reservationDays: settings.reservationDays,
+    paymentInfo: settings.paymentInfo,
   };
 }
 

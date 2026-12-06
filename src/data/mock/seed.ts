@@ -15,6 +15,7 @@ import type {
   StoreSettings,
   Variant,
 } from "../../domain/schemas";
+import { DEFAULT_WHATSAPP_TEMPLATE } from "../../domain/settings";
 
 /**
  * Datos de prueba: tienda de ropa casual/urbana en Nicaragua.
@@ -38,9 +39,10 @@ export const SEED_SETTINGS: StoreSettings = {
   currency: "NIO",
   locale: "es-NI",
   defaultDeliveryFee: 6_000, // C$ 60 dentro de Managua
-  whatsappTemplate:
-    "Hola {cliente} 👋 Te comparto tu cotización de {tienda}:\n{items}\nTotal: {total}\n{apartado}\n{pago}\n¿Te la aparto?",
+  whatsappTemplate: DEFAULT_WHATSAPP_TEMPLATE,
   reservationDays: 7,
+  paymentInfo:
+    "Transferencia a Casa Urbana\nBAC cuenta 3012-4455-66 (C$)\nPago móvil: 8888-0000",
 };
 
 // ---------------------------------------------------------------- Productos

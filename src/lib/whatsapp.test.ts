@@ -230,3 +230,32 @@ describe("buildPaymentReminder", () => {
     expect(decodeURIComponent(encoded)).toBe(msg);
   });
 });
+
+describe("buildOrderMessage · datos de pago (7.1)", () => {
+  const base = {
+    orderNumber: "#0042",
+    storeName: "Tienda",
+    lines: [],
+    deliveryFee: 0,
+    discount: 0,
+    total: 10_000,
+    currency: "USD",
+    locale: "es",
+    paymentInfo: " BAC 123 ",
+  } as const;
+
+  it("los incluye solo en apartados con saldo", () => {
+    const reserved = buildOrderMessage({
+      ...base,
+      status: "reserved",
+      paidAmount: 2_000,
+    });
+    expect(reserved).toContain("Datos de pago:\nBAC 123");
+    expect(
+      buildOrderMessage({ ...base, status: "reserved", paidAmount: 10_000 }),
+    ).not.toContain("Datos de pago");
+    expect(
+      buildOrderMessage({ ...base, status: "quoted", paidAmount: 0 }),
+    ).not.toContain("Datos de pago");
+  });
+});

@@ -5,7 +5,6 @@ import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
 import { Chip } from "../../../components/ui/Chip";
 import { EmptyState } from "../../../components/ui/EmptyState";
-import { IconButton } from "../../../components/ui/IconButton";
 import { Skeleton } from "../../../components/ui/Skeleton";
 import { useToast } from "../../../components/ui/toastContext";
 import { formatMoney } from "../../../domain/money";
@@ -14,7 +13,7 @@ import { useCustomers } from "../../customers/hooks";
 import { QuickInquirySheet } from "../../orders/components/QuickInquirySheet";
 import { dueState } from "../../orders/logic";
 import { orderPath } from "../../orders/paths";
-import { useResetDemoData, useSettings } from "../../settings/hooks";
+import { useSettings } from "../../settings/hooks";
 import { KpiCard } from "../components/KpiCard";
 import { SizeBars } from "../components/SizeBars";
 import { useDashboard } from "../hooks";
@@ -26,7 +25,6 @@ export function DashboardPage() {
   const dashboard = useDashboard();
   const customers = useCustomers();
   const settings = useSettings();
-  const reset = useResetDemoData();
   const [period, setPeriod] = useState<Period>("week");
   const [inquiryOpen, setInquiryOpen] = useState(false);
   const [customerOpen, setCustomerOpen] = useState(false);
@@ -48,12 +46,13 @@ export function DashboardPage() {
     <section className="flex flex-col gap-5">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold">Inicio</h1>
-        <IconButton
-          label="Ajustes"
-          onClick={() => toast.show("Ajustes estará disponible pronto")}
+        <Link
+          to="/ajustes"
+          aria-label="Ajustes"
+          className="flex size-12 items-center justify-center rounded-full active:bg-neutral-100"
         >
           <Settings size={22} aria-hidden />
-        </IconButton>
+        </Link>
       </div>
 
       <div className="grid grid-cols-3 gap-2">
@@ -215,16 +214,6 @@ export function DashboardPage() {
           </Block>
         </>
       )}
-
-      {/* Temporal: pasa a Ajustes en 7.1. */}
-      <Button
-        variant="ghost"
-        className="self-center text-sm"
-        disabled={reset.isPending}
-        onClick={() => reset.mutate()}
-      >
-        Restablecer datos de demo
-      </Button>
 
       <QuickInquirySheet
         open={inquiryOpen}

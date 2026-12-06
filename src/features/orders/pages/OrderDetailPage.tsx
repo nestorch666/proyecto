@@ -98,6 +98,7 @@ export function OrderDetailPage() {
             paidAmount: o.paidAmount,
             dueDate: o.dueDate,
             overdue: dueState(o.dueDate)?.overdue,
+            paymentInfo: settings.data.paymentInfo,
             currency: settings.data.currency,
             locale: settings.data.locale,
           }),
