@@ -143,7 +143,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `features/settings/pages/SettingsPage.tsx`, `data/mock/persistence.ts`.
   - Listo: cambiar moneda cambia el formato en toda la app; recargar conserva cambios; "Reiniciar demo" vuelve al seed.
 
-- [ ] **7.2 Smoke test E2E + revisión móvil**
+- [x] **7.2 Smoke test E2E + revisión móvil**
   - Objetivo: Playwright (viewport iPhone) recorre: crear cliente → cotizar 2 prendas → apartar → abonar → entregar → ver panel. Revisión de tap targets, foco y textos.
   - Archivos: `playwright.config.ts`, `tests/e2e/sales-flow.spec.ts`.
   - Listo: `npm run test:e2e` pasa en local; lista de problemas de UX encontrados anotada en "Pendientes".
@@ -209,6 +209,11 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 
 ## Pendientes / ideas (fuera de alcance actual)
 - Más monedas en Ajustes (hoy solo NIO y USD; añadir en `CURRENCY_OPTIONS`).
+- UX (hallazgos 7.2): la pantalla Clientes no tiene botón "Nuevo cliente" (solo se crea desde Inicio o el cotizador; sin clientes, el estado vacío tampoco ofrece acción). Agregar un botón/FAB abajo a la derecha.
+- UX (hallazgos 7.2): cotizar y enviar a un cliente existente con 2 prendas toma exactamente 8 toques (meta ≤ 8, sin margen). Idea: tras elegir una prenda, mantener abierto el buscador o ofrecer "Agregar otra" para ahorrar un toque.
+- UX (hallazgos 7.2): `Escape` en escritorio cierra a la vez las hojas anidadas (ej. talla sobre consulta); cerrar solo la de arriba.
+- Rendimiento (7.3): el build avisa de un chunk > 500 kB; dividir con `import()` por ruta antes de medir Lighthouse.
+- E2E: el test de foco solo verifica el primer `Tab` de cada pantalla; ampliar a recorridos completos si hace falta.
 - Catálogo público compartible por link.
 - Varios usuarios por tienda con roles (dueña / vendedora).
 - Recordatorios automáticos (WhatsApp Business API).
