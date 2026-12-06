@@ -44,13 +44,14 @@ describe("computeDashboard con el seed (fecha fija)", () => {
     expect(metrics.receivable).toBe(707_000);
   });
 
-  it("apartados por vencer (≤ 2 días)", () => {
-    expect(metrics.dueSoon).toHaveLength(1);
+  it("apartados por vencer (≤ 2 días): el vencido primero", () => {
+    expect(metrics.dueSoon).toHaveLength(2);
     expect(metrics.dueSoon[0]).toMatchObject({
       number: "#0008",
-      days: 2,
+      days: -1,
       balance: 146_000,
     });
+    expect(metrics.dueSoon[1]).toMatchObject({ number: "#0009", days: 2 });
   });
 
   it("tallas más consultadas: hoy y 7 días, incluye consultas", () => {

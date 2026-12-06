@@ -422,7 +422,7 @@ const ORDER_SPECS: OrderSpec[] = [
     deliveryFee: 12_000,
     createdMinutesAgo: 5 * 1440,
     changedMinutesAgo: 5 * 1440,
-    dueInDays: 2,
+    dueInDays: -1,
     payments: [
       { amount: 150_000, method: "transferencia", minutesAgo: 5 * 1440 },
     ],
@@ -438,7 +438,7 @@ const ORDER_SPECS: OrderSpec[] = [
     deliveryFee: 6_000,
     createdMinutesAgo: 4 * 1440,
     changedMinutesAgo: 4 * 1440,
-    dueInDays: 3,
+    dueInDays: 2,
     payments: [{ amount: 40_000, method: "efectivo", minutesAgo: 4 * 1440 }],
   },
   {

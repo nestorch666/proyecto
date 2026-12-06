@@ -131,7 +131,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `features/dashboard/logic.ts` + test, `data/repositories.ts` (`MetricsRepo`), mock.
   - Listo: tests con fecha fija (fake timers) dan los valores esperados del seed.
 
-- [ ] **6.2 Pantalla Inicio**
+- [x] **6.2 Pantalla Inicio**
   - Objetivo: tarjetas KPI, barras simples de tallas (CSS, sin librería de gráficos), lista "Apartados por vencer" y "Stock bajo", accesos rápidos (Cotizar, Registrar consulta, Nuevo cliente).
   - Archivos: `features/dashboard/pages/DashboardPage.tsx`, `components/KpiCard.tsx`, `components/SizeBars.tsx`.
   - Listo: cerrar una venta en el cotizador actualiza el panel al volver, sin recargar; carga con skeleton.
