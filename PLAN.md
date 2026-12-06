@@ -153,10 +153,14 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `features/customers/pages/CustomersPage.tsx`, `tests/e2e/sales-flow.spec.ts`.
   - Listo: crear un cliente desde Clientes lo muestra en la lista; con 0 clientes el estado vacío ofrece la acción; teléfono duplicado ofrece abrir al existente.
 
-- [ ] **7.3 PWA y deploy de la demo**
+- [x] **7.3 PWA y deploy de la demo** (parte de código; el deploy es 7.3b)
   - Objetivo: manifest + íconos + `vite-plugin-pwa` (instalable, cache de assets); deploy en Vercel con `VITE_DATA_SOURCE=mock`.
   - Archivos: `vite.config.ts`, `public/manifest.webmanifest`, `public/icons/*`.
   - Listo: URL pública abre en celular, se instala en pantalla de inicio, Lighthouse móvil ≥ 90 en Performance y Accesibilidad.
+
+- [ ] **7.3b Deploy de la demo en Vercel** (lo hace la persona dueña del repo)
+  - Objetivo: conectar `nestorch666/proyecto` en vercel.com (Add New → Project, framework Vite; `vercel.json` ya fija `VITE_DATA_SOURCE=mock`, el rewrite SPA y las cabeceras de caché).
+  - Listo: la URL pública abre en el celular, "Añadir a pantalla de inicio" instala la app con el ícono "CT" y Lighthouse móvil sobre esa URL da ≥ 90 en Performance y Accesibilidad (local: 98 / 100).
 
 - [ ] **7.4 Validación con tienda real (sin código)**
   - Objetivo: sesión de 30 min con 1–2 vendedoras usando la demo; medir tiempo de cotización y anotar fricciones.
@@ -216,8 +220,8 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 - Más monedas en Ajustes (hoy solo NIO y USD; añadir en `CURRENCY_OPTIONS`).
 - UX (hallazgos 7.2): cotizar y enviar a un cliente existente con 2 prendas toma exactamente 8 toques (meta ≤ 8, sin margen). Idea: tras elegir una prenda, mantener abierto el buscador o ofrecer "Agregar otra" para ahorrar un toque.
 - UX (hallazgos 7.2): `Escape` en escritorio cierra a la vez las hojas anidadas (ej. talla sobre consulta); cerrar solo la de arriba.
-- Rendimiento (7.3): el build avisa de un chunk > 500 kB; dividir con `import()` por ruta antes de medir Lighthouse.
 - E2E: el test de foco solo verifica el primer `Tab` de cada pantalla; ampliar a recorridos completos si hace falta.
+- Íconos y nombre de la PWA son fijos del despliegue (monograma "CT" provisional en `public/icons/`; reemplazar los PNG y `icon.svg` por el logo real). Con varias tiendas (Etapa 2) un ícono por tienda exigiría un manifest dinámico.
 - Catálogo público compartible por link.
 - Varios usuarios por tienda con roles (dueña / vendedora).
 - Recordatorios automáticos (WhatsApp Business API).
