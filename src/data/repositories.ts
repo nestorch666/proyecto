@@ -68,6 +68,13 @@ export interface OrdersRepo {
   list(status?: OrderStatus): Promise<Order[]>;
   get(id: string): Promise<Order>;
   create(input: CreateOrderInput): Promise<Order>;
+  /**
+   * Reemplaza el contenido (cliente, canal, prendas, delivery, descuento) y el estado
+   * de una consulta o cotización, conservando id, número y fecha de creación. Mismas
+   * reglas que `create` (stock atómico al apartar/entregar, abono ≤ total). Si el pedido
+   * ya está apartado, entregado o cancelado lanza `OrderTransitionError`.
+   */
+  update(orderId: string, input: CreateOrderInput): Promise<Order>;
   /** Único punto que mueve stock (en Etapa 2: RPC atómica). */
   transition(orderId: string, to: OrderStatus): Promise<Order>;
   listPayments(orderId: string): Promise<Payment[]>;

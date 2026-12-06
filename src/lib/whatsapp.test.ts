@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildOrderMessage,
+  buildPaymentReminder,
   buildQuoteMessage,
   buildWhatsAppUrl,
+  type OrderMessageInput,
+  type PaymentReminderInput,
   type QuoteMessageInput,
 } from "./whatsapp";
 
@@ -121,5 +125,108 @@ describe("buildWhatsAppUrl", () => {
     expect(() =>
       buildQuoteMessage({ ...base, storeName: "\uDC00" }),
     ).not.toThrow();
+  });
+});
+
+describe("buildOrderMessage", () => {
+  const order: OrderMessageInput = {
+    orderNumber: "#0042",
+    status: "reserved",
+    storeName: "Casa Urbana",
+    customerName: "Andrea Cruz",
+    lines: base.lines,
+    deliveryFee: 6000,
+    discount: 0,
+    total: 226000,
+    paidAmount: 100000,
+    dueDate: "2026-12-12T23:59:59.000Z",
+    currency: "USD",
+    locale: "en-US",
+  };
+
+  it("apartado: prendas, total, pagado, saldo y fecha límite", () => {
+    const msg = buildOrderMessage(order);
+    expect(msg).toContain("Hola Andrea 👋");
+    expect(msg).toContain("pedido #0042 de Casa Urbana");
+    expect(msg).toContain(
+      "• 2 × Camisa de cuadros (talla M, Azul) — $1,300.00",
+    );
+    expect(msg).toContain("Delivery: $60.00");
+    expect(msg).toContain("Total: *$2,260.00*");
+    expect(msg).toContain("Pagado: $1,000.00");
+    expect(msg).toContain("Saldo: *$1,260.00*");
+    expect(msg).toContain("Fecha límite: 12 dic 2026");
+  });
+
+  it("otros estados no muestran pagos; entregado agradece", () => {
+    const quoted = buildOrderMessage({ ...order, status: "quoted" });
+    expect(quoted).not.toContain("Saldo");
+    expect(quoted).not.toContain("Fecha límite");
+    expect(buildOrderMessage({ ...order, status: "delivered" })).toContain(
+      "¡Gracias por tu compra!",
+    );
+  });
+
+  it("sin cliente no deja espacios dobles y el enlace se arma sin número", () => {
+    const msg = buildOrderMessage({ ...order, customerName: undefined });
+    expect(msg.startsWith("Hola 👋")).toBe(true);
+    expect(buildWhatsAppUrl(msg)).toMatch(/^https:\/\/wa\.me\/\?text=Hola/);
+  });
+});
+
+describe("buildPaymentReminder", () => {
+  const input: PaymentReminderInput = {
+    orderNumber: "#0042",
+    storeName: "Casa & Moda",
+    customerName: "María Pérez",
+    total: 226000,
+    paidAmount: 100000,
+    dueDate: "2026-12-12T23:59:59.000Z",
+    currency: "USD",
+    locale: "en-US",
+  };
+
+  it("incluye pedido, total, pagado, saldo y fecha límite", () => {
+    const msg = buildPaymentReminder(input);
+    expect(msg).toContain(
+      "Hola María 👋 Te escribimos de Casa & Moda por tu apartado #0042.",
+    );
+    expect(msg).toContain("Total: $2,260.00 · Pagado: $1,000.00");
+    expect(msg).toContain("Saldo pendiente: *$1,260.00*");
+    expect(msg).toContain("Fecha límite: 12 dic 2026.");
+    expect(msg).toContain("¿Cuándo puedes completar tu pago? 🙌");
+    expect(msg).not.toContain("venció");
+  });
+
+  it("vencido: cierre más firme y sin la pregunta cordial", () => {
+    const msg = buildPaymentReminder({ ...input, overdue: true });
+    expect(msg).toContain(
+      "Tu apartado venció el 12 dic 2026. ¿Lo regularizamos?",
+    );
+    expect(msg).toContain("liberar las prendas");
+    expect(msg).not.toContain("¿Cuándo puedes");
+  });
+
+  it("datos de pago solo si existen; sin cliente no deja espacio doble", () => {
+    expect(buildPaymentReminder(input)).not.toContain("Datos de pago");
+    expect(
+      buildPaymentReminder({ ...input, paymentInfo: " Banpro 1234 " }),
+    ).toContain("Datos de pago:\nBanpro 1234");
+    expect(
+      buildPaymentReminder({ ...input, customerName: undefined }).startsWith(
+        "Hola 👋",
+      ),
+    ).toBe(true);
+  });
+
+  it("el enlace codifica acentos, emojis y & (el texto vuelve intacto)", () => {
+    const msg = buildPaymentReminder(input);
+    const url = buildWhatsAppUrl(msg, "+505 8888-1234");
+    const encoded = url.split("?text=")[1];
+    expect(url.startsWith("https://wa.me/50588881234?text=")).toBe(true);
+    expect(encoded).toContain("Mar%C3%ADa");
+    expect(encoded).toContain("%F0%9F%91%8B");
+    expect(encoded).toContain("Casa%20%26%20Moda");
+    expect(decodeURIComponent(encoded)).toBe(msg);
   });
 });

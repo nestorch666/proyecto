@@ -1,24 +1,21 @@
-import { Send, Trash2, UserPlus, UserRound, X } from "lucide-react";
+import { Send, Trash2, UserRound, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { Badge } from "../../../components/ui/Badge";
-import { BottomSheet } from "../../../components/ui/BottomSheet";
 import { Button } from "../../../components/ui/Button";
 import { IconButton } from "../../../components/ui/IconButton";
-import { SearchInput } from "../../../components/ui/SearchInput";
 import { useToast } from "../../../components/ui/toastContext";
 import {
   InvalidPaymentError,
   OrderTransitionError,
   type ProductWithVariants,
 } from "../../../data";
-import { customerTagLabel } from "../../../domain/labels";
 import type { Customer } from "../../../domain/schemas";
 import { useProducts } from "../../catalog/hooks";
+import { CustomerPickerSheet } from "../../customers/components/CustomerPickerSheet";
 import { CustomerSheet } from "../../customers/components/CustomerSheet";
 import { useCustomers } from "../../customers/hooks";
-import { filterCustomers } from "../../customers/logic";
-import { useCreateOrder } from "../../orders/hooks";
+import { useCreateOrder, useOrder, useUpdateOrder } from "../../orders/hooks";
 import { orderPath } from "../../orders/paths";
 import { useSettings } from "../../settings/hooks";
 import { ProductPicker } from "../components/ProductPicker";
@@ -28,6 +25,7 @@ import { type SaveExtra, SaveOrderSheet } from "../components/SaveOrderSheet";
 import { VariantPicker } from "../components/VariantPicker";
 import {
   describeStockShortage,
+  draftFromOrder,
   type SaveMode,
   summarizeDraft,
   toCreateOrderInput,
@@ -38,10 +36,12 @@ export function QuotePage() {
   const toast = useToast();
   const navigate = useNavigate();
   const createOrder = useCreateOrder();
+  const updateOrder = useUpdateOrder();
   const [params, setParams] = useSearchParams();
   const products = useProducts();
   const customers = useCustomers();
   const settings = useSettings();
+  const sourceOrder = useOrder(params.get("consulta") ?? undefined);
 
   const draft = useQuoteStore();
   const summary = useMemo(
@@ -76,6 +76,39 @@ export function QuotePage() {
   const handled = useRef(false);
   useEffect(() => {
     if (handled.current) return;
+    const consultaId = params.get("consulta");
+    if (consultaId) {
+      // Desde el detalle de una consulta: se precarga y al guardar se actualiza ese pedido.
+      if (
+        sourceOrder.isLoading ||
+        customers.isLoading ||
+        products.isLoading ||
+        settings.isLoading
+      )
+        return;
+      handled.current = true;
+      const order = sourceOrder.data;
+      if (!order || (order.status !== "inquiry" && order.status !== "quoted")) {
+        toast.show("Esa consulta ya no se puede cotizar");
+      } else {
+        const customer =
+          customers.data?.find((c) => c.id === order.customerId) ?? null;
+        const { draft: next, skipped } = draftFromOrder(
+          order,
+          customer,
+          products.data ?? [],
+          defaultDelivery,
+        );
+        draft.startWithDraft(next);
+        setResetKey((k) => k + 1);
+        if (skipped.length > 0) {
+          toast.show(`No se precargó: ${skipped.join("; ")}`);
+        }
+      }
+      setParams({}, { replace: true });
+      return;
+    }
+
     const customerId = params.get("cliente");
     const productId = params.get("producto");
     if (!customerId && !productId) return;
@@ -100,6 +133,8 @@ export function QuotePage() {
     customers,
     products,
     settings,
+    sourceOrder,
+    toast,
     draft,
     defaultDelivery,
   ]);
@@ -133,9 +168,11 @@ export function QuotePage() {
   const save = async (mode: SaveMode, extra?: SaveExtra) => {
     setSaveError(undefined);
     try {
-      const order = await createOrder.mutateAsync(
-        toCreateOrderInput(draft, mode, extra),
-      );
+      const input = toCreateOrderInput(draft, mode, extra);
+      // Una consulta se actualiza (mismo pedido y número); lo demás crea un pedido nuevo.
+      const order = draft.source
+        ? await updateOrder.mutateAsync({ orderId: draft.source.id, input })
+        : await createOrder.mutateAsync(input);
       setSaveOpen(false);
       clear();
       toast.show(`Pedido ${order.number} ${SAVED_LABEL[mode]}`);
@@ -146,6 +183,13 @@ export function QuotePage() {
         err.detail.code === "insufficient_stock"
       ) {
         setSaveError(describeStockShortage(err.detail.shortages, draft.lines));
+      } else if (
+        err instanceof OrderTransitionError &&
+        err.detail.code === "invalid_transition"
+      ) {
+        setSaveError(
+          "La consulta original ya cambió de estado y no se puede actualizar. Limpia el borrador y arma una cotización nueva.",
+        );
       } else if (err instanceof InvalidPaymentError) {
         setSaveError(err.message);
       } else {
@@ -154,7 +198,10 @@ export function QuotePage() {
     }
   };
 
-  const hasContent = draft.lines.length > 0 || draft.customer !== null;
+  const hasContent =
+    draft.lines.length > 0 ||
+    draft.customer !== null ||
+    draft.source !== undefined;
 
   return (
     <section className="flex flex-col gap-4">
@@ -166,6 +213,13 @@ export function QuotePage() {
           </Button>
         )}
       </div>
+
+      {draft.source && (
+        <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900">
+          Cotizando la consulta {draft.source.number}. Al guardar se actualiza
+          ese mismo pedido.
+        </p>
+      )}
 
       <CustomerField
         customer={draft.customer}
@@ -239,7 +293,7 @@ export function QuotePage() {
           hasCustomer={draft.customer !== null}
           reservationDays={settings.data.reservationDays}
           {...money}
-          pending={createOrder.isPending}
+          pending={createOrder.isPending || updateOrder.isPending}
           error={saveError}
           onSave={save}
         />
@@ -318,75 +372,5 @@ function CustomerField({
         <X size={20} aria-hidden />
       </IconButton>
     </div>
-  );
-}
-
-function CustomerPickerSheet({
-  open,
-  customers,
-  loading,
-  onClose,
-  onSelect,
-  onCreate,
-}: {
-  open: boolean;
-  customers: Customer[];
-  loading: boolean;
-  onClose: () => void;
-  onSelect: (customer: Customer) => void;
-  onCreate: (name: string) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const results = useMemo(
-    () => filterCustomers(customers, query, null),
-    [customers, query],
-  );
-
-  return (
-    <BottomSheet open={open} onClose={onClose} title="Elegir cliente">
-      <div className="flex flex-col gap-3">
-        <SearchInput
-          value={query}
-          onChange={setQuery}
-          placeholder="Buscar por nombre o teléfono"
-        />
-        <Button
-          variant="secondary"
-          fullWidth
-          onClick={() => onCreate(query.trim())}
-        >
-          <UserPlus size={20} aria-hidden /> Nuevo cliente
-          {query.trim() ? `: ${query.trim()}` : ""}
-        </Button>
-        {loading ? (
-          <p className="text-sm text-neutral-600">Cargando…</p>
-        ) : results.length === 0 ? (
-          <p className="py-4 text-center text-sm text-neutral-600">
-            No hay clientes con esa búsqueda.
-          </p>
-        ) : (
-          <ul className="flex max-h-[50dvh] flex-col overflow-y-auto">
-            {results.map((c) => (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  onClick={() => onSelect(c)}
-                  className="flex min-h-14 w-full flex-col justify-center border-b border-neutral-100 text-left active:bg-neutral-50"
-                >
-                  <span className="font-semibold">{c.name}</span>
-                  <span className="text-xs text-neutral-600">
-                    {c.phone}
-                    {c.usualSize ? ` · Talla ${c.usualSize}` : ""}
-                    {c.tags.length > 0
-                      ? ` · ${c.tags.map(customerTagLabel).join(", ")}`
-                      : ""}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </BottomSheet>
   );
 }

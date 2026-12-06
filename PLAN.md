@@ -104,22 +104,22 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 
 ### Fase 5 · Embudo de pedidos y apartados
 
-- [ ] **5.1 Vista de embudo**
+- [x] **5.1 Vista de embudo**
   - Objetivo: pestañas/segmentos por estado con conteo y monto (Preguntó · Cotizado · Apartado · Entregado), lista de tarjetas (cliente, prendas resumidas, total, antigüedad); scroll horizontal con snap como alternativa en pantallas anchas.
   - Archivos: `features/orders/pages/OrdersPage.tsx`, `components/OrderCard.tsx`, `components/StatusTabs.tsx`.
   - Listo: conteos y montos coinciden con el seed; la pestaña activa se conserva en la URL (`?estado=apartado`).
 
-- [ ] **5.2 Detalle de pedido y transiciones**
+- [x] **5.2 Detalle de pedido y transiciones**
   - Objetivo: detalle con ítems, totales, pagos, historial de estado; botón principal "Mover a <siguiente estado>" + menú con "Cancelar"; WhatsApp al cliente con el resumen.
   - Archivos: `features/orders/pages/OrderDetailPage.tsx`, `components/StatusActions.tsx`.
   - Listo: cada transición del §6 funciona desde la UI con confirmación; error de stock insuficiente se muestra claro; cancelar un apartado devuelve stock.
 
-- [ ] **5.3 Abonos y seguimiento de apartados**
+- [x] **5.3 Abonos y seguimiento de apartados**
   - Objetivo: registrar abonos (monto, método), saldo pendiente, fecha límite con badge "Vence hoy / Vencido"; botón "Recordar pago" que genera mensaje de cobro por WhatsApp; al completar el pago sugerir "Marcar entregado".
   - Archivos: `features/orders/components/PaymentSheet.tsx`, `components/ReservationStatus.tsx`, `lib/whatsapp.ts` (plantilla de cobro) + test.
   - Listo: abono no puede exceder el saldo; el saldo se actualiza en detalle, tarjeta y ficha del cliente.
 
-- [ ] **5.4 Registro rápido de consulta ("Preguntó")**
+- [x] **5.4 Registro rápido de consulta ("Preguntó")**
   - Objetivo: acción en 3 toques desde Pedidos/Inicio: prenda + talla (+ cliente opcional) → crea pedido `inquiry`. Alimenta "tallas más consultadas".
   - Archivos: `features/orders/components/QuickInquirySheet.tsx`.
   - Listo: registrar consulta sin cliente funciona; aparece en "Preguntó" y luego puede convertirse a cotización (abre cotizador precargado).
@@ -213,5 +213,4 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 - Recordatorios automáticos (WhatsApp Business API).
 - Reportes semanales/mensuales y exportación.
 - 7.1: agregar `paymentInfo` (datos de pago) a `StoreSettings` y pasarlo en `toQuoteMessageInput`; `buildQuoteMessage` ya soporta el marcador `{pago}` y lo omite si está vacío.
-- 5.2: `features/orders/pages/OrderDetailPage.tsx` (4.4) es un detalle PROVISIONAL de solo lectura; reemplazarlo con totales, pagos, historial y transiciones. 5.1 debe mostrar en el embudo los pedidos creados desde el cotizador (ya hay tests de repo que lo cubren).
 

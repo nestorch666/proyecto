@@ -10,6 +10,10 @@ type Props = {
   /** Talla habitual del cliente: se resalta, no se preselecciona. */
   usualSize?: string;
   lines: readonly DraftLine[];
+  /** Consultas: muestra también las tallas agotadas (tachadas pero tocables). */
+  includeOutOfStock?: boolean;
+  title?: string;
+  hint?: string;
   onPick: (item: ProductWithVariants, variantId: string) => void;
   onClose: () => void;
 };
@@ -22,26 +26,33 @@ export function VariantPicker({
   item,
   usualSize,
   lines,
+  includeOutOfStock = false,
+  title,
+  hint,
   onPick,
   onClose,
 }: Props) {
-  const groups = item ? availableVariantsByColor(item.variants) : [];
+  const groups = item
+    ? availableVariantsByColor(item.variants, includeOutOfStock)
+    : [];
 
   return (
     <BottomSheet
       open={item !== null}
       onClose={onClose}
-      title={item?.product.name ?? "Elegir talla"}
+      title={title ?? item?.product.name ?? "Elegir talla"}
     >
       {item && (
         <div className="flex flex-col gap-4 pb-2">
           <p className="text-sm text-neutral-600">
-            Toca la talla del color que quieres agregar.
+            {hint ?? "Toca la talla del color que quieres agregar."}
             {usualSize && ` Talla habitual del cliente: ${usualSize}.`}
           </p>
           {groups.length === 0 && (
             <p className="rounded-xl bg-neutral-100 p-3 text-sm">
-              Esta prenda está agotada.
+              {includeOutOfStock
+                ? "Esta prenda no tiene variantes."
+                : "Esta prenda está agotada."}
             </p>
           )}
           {groups.map(({ color, variants }) => {
@@ -66,8 +77,13 @@ export function VariantPicker({
                     return (
                       <Chip
                         key={v.id}
-                        disabled={left < 1}
-                        aria-label={`${color} talla ${v.size}, quedan ${left}`}
+                        disabled={left < 1 && !includeOutOfStock}
+                        struck={left < 1}
+                        aria-label={
+                          left < 1
+                            ? `${color} talla ${v.size}, agotada`
+                            : `${color} talla ${v.size}, quedan ${left}`
+                        }
                         onClick={() => onPick(item, v.id)}
                         className={
                           highlight
@@ -79,7 +95,7 @@ export function VariantPicker({
                           {v.size}
                         </span>
                         <span className="text-[11px] font-normal opacity-80">
-                          {left} disp.
+                          {left < 1 ? "agotada" : `${left} disp.`}
                         </span>
                       </Chip>
                     );

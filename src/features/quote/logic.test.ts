@@ -8,6 +8,7 @@ import {
   type DraftVariant,
   defaultDueDate,
   describeStockShortage,
+  draftFromOrder,
   dueDateToISO,
   parseMoneyInput,
   qtyInDraft,
@@ -352,5 +353,97 @@ describe("4.4 · guardar como pedido", () => {
         lines,
       ),
     ).toContain("Una prenda");
+  });
+});
+
+describe("5.4 · draftFromOrder", () => {
+  const prod = (stocks: Record<string, number>) =>
+    [
+      {
+        product: { ...jean, category: "Jeans", active: true, createdAt: "x" },
+        variants: Object.entries(stocks).map(([id, stock]) => ({
+          id,
+          productId: "p1",
+          size: "M",
+          color: "Azul",
+          stock,
+        })),
+      },
+    ] as never;
+  const item = (variantId: string, qty: number) => ({
+    variantId,
+    qty,
+    snapshot: {
+      productName: "Jean",
+      size: "M",
+      color: "Azul",
+      unitPrice: 10000,
+    },
+  });
+  const order = (items: ReturnType<typeof item>[]) => ({
+    id: "o1",
+    number: "#0021",
+    channel: "instagram" as const,
+    items,
+  });
+
+  it("precarga cliente, canal, prendas y deja la consulta como source", () => {
+    const { draft, skipped } = draftFromOrder(
+      order([item("a", 2)]),
+      customer([]),
+      prod({ a: 5 }),
+      6000,
+    );
+    expect(skipped).toEqual([]);
+    expect(draft.customer?.id).toBe("c1");
+    expect(draft.channel).toBe("instagram");
+    expect(draft.deliveryFee).toBe(6000);
+    expect(draft.source).toEqual({ id: "o1", number: "#0021" });
+    expect(draft.lines.map((l) => [l.variant.id, l.qty])).toEqual([["a", 2]]);
+  });
+
+  it("omite lo agotado y reduce a lo disponible, avisando de cada caso", () => {
+    const { draft, skipped } = draftFromOrder(
+      order([
+        item("agotada", 1),
+        item("pocas", 3),
+        item("ok", 1),
+        item("fantasma", 1),
+      ]),
+      null,
+      prod({ agotada: 0, pocas: 2, ok: 4 }),
+    );
+    expect(draft.lines.map((l) => [l.variant.id, l.qty])).toEqual([
+      ["pocas", 2],
+      ["ok", 1],
+    ]);
+    expect(skipped).toEqual([
+      "Jean (M, Azul): sin stock",
+      "Jean (M, Azul): solo 2 disponibles",
+      "Jean (M, Azul): sin stock",
+    ]);
+    expect(draft.customer).toBeNull();
+  });
+
+  it("una consulta de una prenda agotada da un borrador vacío con source", () => {
+    const { draft } = draftFromOrder(
+      order([item("a", 1)]),
+      null,
+      prod({ a: 0 }),
+    );
+    expect(draft.lines).toEqual([]);
+    expect(draft.source?.number).toBe("#0021");
+  });
+
+  it("reset del store limpia el source", () => {
+    const { draft } = draftFromOrder(
+      order([item("a", 1)]),
+      null,
+      prod({ a: 3 }),
+    );
+    useQuoteStore.getState().startWithDraft(draft);
+    expect(useQuoteStore.getState().source?.id).toBe("o1");
+    useQuoteStore.getState().reset();
+    expect(useQuoteStore.getState().source).toBeUndefined();
   });
 });

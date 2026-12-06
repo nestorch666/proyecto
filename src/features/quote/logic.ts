@@ -1,4 +1,4 @@
-import type { CreateOrderInput } from "../../data";
+import type { CreateOrderInput, ProductWithVariants } from "../../data";
 import { toCents } from "../../domain/money";
 import {
   computePricing,
@@ -12,6 +12,7 @@ import {
 } from "../../domain/pricing";
 import type {
   Customer,
+  Order,
   OrderChannel,
   Product,
   StoreSettings,
@@ -36,8 +37,12 @@ export type DraftLine = {
   qty: number;
 };
 
+/** Consulta o cotización existente que este borrador va a actualizar (5.4). */
+export type DraftSource = { id: string; number: string };
+
 export type QuoteDraft = {
   customer: Customer | null;
+  source?: DraftSource;
   lines: DraftLine[];
   deliveryFee: number;
   discount?: DiscountInput;
@@ -56,6 +61,7 @@ export type QuoteSummary = {
 
 export const EMPTY_DRAFT: QuoteDraft = {
   customer: null,
+  source: undefined,
   lines: [],
   deliveryFee: 0,
   discount: undefined,
@@ -127,14 +133,16 @@ export type ColorGroup = { color: string; variants: Variant[] };
 
 /**
  * Variantes con stock agrupadas por color (colores en orden alfabético y tallas
- * en orden natural). Las agotadas no se incluyen: al cotizar solo se ofrece lo disponible.
+ * en orden natural). Las agotadas no se incluyen al cotizar; al registrar una consulta
+ * sí (`includeOutOfStock`), porque preguntar por lo que no hay es justo lo que se anota.
  */
 export function availableVariantsByColor(
   variants: readonly Variant[],
+  includeOutOfStock = false,
 ): ColorGroup[] {
   const groups = new Map<string, Variant[]>();
   for (const v of variants) {
-    if (v.stock < 1) continue;
+    if (v.stock < 1 && !includeOutOfStock) continue;
     groups.set(v.color, [...(groups.get(v.color) ?? []), v]);
   }
   return [...groups.entries()]
@@ -299,4 +307,56 @@ export function describeStockShortage(
     return `${name}: pediste ${s.requested} y quedan ${s.available}`;
   });
   return `No hay stock suficiente. ${parts.join("; ")}.`;
+}
+
+// ------------------------------------------- 5.4 · de consulta a cotización
+
+/**
+ * Borrador precargado desde una consulta: mismo cliente, canal y prendas, y el pedido
+ * queda como `source` para que al guardar se actualice (no se duplique). Una prenda
+ * agotada no se puede cotizar: se omite (o se reduce a lo disponible) y se avisa.
+ */
+export function draftFromOrder(
+  order: Pick<Order, "id" | "number" | "channel" | "items">,
+  customer: Customer | null,
+  products: readonly ProductWithVariants[],
+  defaultDeliveryFee = 0,
+): { draft: QuoteDraft; skipped: string[] } {
+  let lines: DraftLine[] = [];
+  const skipped: string[] = [];
+
+  for (const item of order.items) {
+    const label = `${item.snapshot.productName} (${item.snapshot.size}, ${item.snapshot.color})`;
+    const found = products
+      .map((p) => ({
+        product: p.product,
+        variant: p.variants.find((v) => v.id === item.variantId),
+      }))
+      .find((x) => x.variant !== undefined);
+    const variant = found?.variant;
+    if (!found || !variant || variant.stock < 1) {
+      skipped.push(`${label}: sin stock`);
+      continue;
+    }
+    const qty = Math.min(item.qty, variant.stock);
+    const res = addLine(lines, found.product, variant, qty);
+    if (!res.ok) {
+      skipped.push(`${label}: sin stock`);
+      continue;
+    }
+    lines = res.lines;
+    if (qty < item.qty) skipped.push(`${label}: solo ${qty} disponibles`);
+  }
+
+  return {
+    draft: {
+      ...EMPTY_DRAFT,
+      customer,
+      lines,
+      deliveryFee: defaultDeliveryFee,
+      channel: order.channel,
+      source: { id: order.id, number: order.number },
+    },
+    skipped,
+  };
 }

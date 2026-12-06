@@ -1,4 +1,5 @@
 import { formatMoney } from "../domain/money";
+import { formatDate } from "./format";
 import { normalizePhone, phoneDigits } from "./phone";
 
 export type MessageLine = {
@@ -38,6 +39,25 @@ function wellFormed(text: string): string {
   );
 }
 
+type Pricing = Pick<
+  QuoteMessageInput,
+  "lines" | "discount" | "deliveryFee" | "currency" | "locale"
+>;
+
+/** Prendas, descuento y delivery, una por línea (compartido por cotización y pedido). */
+function formatItemLines(input: Pricing): string[] {
+  const money = (cents: number) =>
+    formatMoney(cents, { currency: input.currency, locale: input.locale });
+  const lines = input.lines.map(
+    (l) =>
+      `• ${l.qty} × ${l.name} (talla ${l.size}, ${l.color}) — ${money(l.lineTotal)}`,
+  );
+  if (input.discount > 0) lines.push(`Descuento: -${money(input.discount)}`);
+  if (input.deliveryFee > 0)
+    lines.push(`Delivery: ${money(input.deliveryFee)}`);
+  return lines;
+}
+
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? "";
 
 /**
@@ -48,14 +68,7 @@ export function buildQuoteMessage(input: QuoteMessageInput): string {
   const money = (cents: number) =>
     formatMoney(cents, { currency: input.currency, locale: input.locale });
 
-  const itemLines = input.lines.map(
-    (l) =>
-      `• ${l.qty} × ${l.name} (talla ${l.size}, ${l.color}) — ${money(l.lineTotal)}`,
-  );
-  if (input.discount > 0)
-    itemLines.push(`Descuento: -${money(input.discount)}`);
-  if (input.deliveryFee > 0)
-    itemLines.push(`Delivery: ${money(input.deliveryFee)}`);
+  const itemLines = formatItemLines(input);
 
   const reservation =
     input.reservationDays && input.reservationDays > 0
@@ -112,4 +125,81 @@ export function buildWhatsAppUrl(
   return e164
     ? `https://wa.me/${phoneDigits(e164)}?text=${text}`
     : `https://wa.me/?text=${text}`;
+}
+
+export type OrderMessageInput = Pricing & {
+  /** Ej. "#0042". */
+  orderNumber: string;
+  status: "inquiry" | "quoted" | "reserved" | "delivered" | "cancelled";
+  storeName: string;
+  customerName?: string;
+  total: number;
+  paidAmount: number;
+  /** ISO; se muestra solo en apartados. */
+  dueDate?: string;
+};
+
+/** Resumen de un pedido existente para el cliente (texto fijo, no la plantilla de cotización). */
+export function buildOrderMessage(input: OrderMessageInput): string {
+  const money = (cents: number) =>
+    formatMoney(cents, { currency: input.currency, locale: input.locale });
+  const name = input.customerName ? firstName(input.customerName) : "";
+  const greeting = `Hola${name ? ` ${name}` : ""} 👋 Te comparto el resumen de tu pedido ${input.orderNumber} de ${input.storeName}:`;
+
+  const parts = [
+    greeting,
+    ...formatItemLines(input),
+    `Total: *${money(input.total)}*`,
+  ];
+  if (input.status === "reserved") {
+    const balance = Math.max(0, input.total - input.paidAmount);
+    parts.push(`Pagado: ${money(input.paidAmount)}`);
+    parts.push(`Saldo: *${money(balance)}*`);
+    if (input.dueDate) parts.push(`Fecha límite: ${formatDate(input.dueDate)}`);
+  }
+  if (input.status === "delivered") parts.push("¡Gracias por tu compra! 🙌");
+  return wellFormed(parts.join("\n"));
+}
+
+export type PaymentReminderInput = {
+  /** Ej. "#0042". */
+  orderNumber: string;
+  storeName: string;
+  customerName?: string;
+  total: number;
+  paidAmount: number;
+  /** ISO de la fecha límite del apartado. */
+  dueDate?: string;
+  /** El apartado ya venció: el cierre es más firme (siempre cordial). */
+  overdue?: boolean;
+  /** Datos de pago de la tienda; si faltan, no se incluyen. */
+  paymentInfo?: string;
+  currency: string;
+  locale: string;
+};
+
+/** Mensaje de cobro de un apartado con saldo pendiente. */
+export function buildPaymentReminder(input: PaymentReminderInput): string {
+  const money = (cents: number) =>
+    formatMoney(cents, { currency: input.currency, locale: input.locale });
+  const name = input.customerName ? firstName(input.customerName) : "";
+  const balance = Math.max(0, input.total - input.paidAmount);
+  const due = input.dueDate ? formatDate(input.dueDate) : undefined;
+
+  const parts = [
+    `Hola${name ? ` ${name}` : ""} 👋 Te escribimos de ${input.storeName} por tu apartado ${input.orderNumber}.`,
+    `Total: ${money(input.total)} · Pagado: ${money(input.paidAmount)}`,
+    `Saldo pendiente: *${money(balance)}*`,
+  ];
+  if (input.overdue && due) {
+    parts.push(
+      `Tu apartado venció el ${due}. ¿Lo regularizamos? Si no, tendremos que liberar las prendas.`,
+    );
+  } else {
+    if (due) parts.push(`Fecha límite: ${due}.`);
+    parts.push("¿Cuándo puedes completar tu pago? 🙌");
+  }
+  const info = input.paymentInfo?.trim();
+  if (info) parts.push(`Datos de pago:\n${info}`);
+  return wellFormed(parts.join("\n"));
 }

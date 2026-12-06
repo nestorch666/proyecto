@@ -20,6 +20,7 @@ import {
 } from "../../domain/schemas";
 import { normalizePhone } from "../../lib/phone";
 import {
+  type CreateOrderInput,
   DuplicatePhoneError,
   InvalidPaymentError,
   InvalidPhoneError,
@@ -221,103 +222,126 @@ export function createMemoryRepos(
     return `#${String(max + 1).padStart(4, "0")}`;
   }
 
+  /** Crea un pedido nuevo o, con `existing`, reemplaza esa consulta/cotización. */
+  function placeOrder(input: CreateOrderInput, existing?: Order): Order {
+    if (
+      existing &&
+      existing.status !== "inquiry" &&
+      existing.status !== "quoted"
+    ) {
+      throw new OrderTransitionError({
+        code: "invalid_transition",
+        from: existing.status,
+        to: input.status ?? "quoted",
+      });
+    }
+    const customer = input.customerId
+      ? find(state.customers, input.customerId, "Cliente")
+      : undefined;
+    const qty = input.items.reduce((acc, i) => acc + i.qty, 0);
+    const wholesale = isWholesaleApplicable(qty, customer);
+    const items = input.items.map((line) => {
+      const variant = find(state.variants, line.variantId, "Variante");
+      const product = find(state.products, variant.productId, "Producto");
+      return {
+        variantId: variant.id,
+        snapshot: {
+          productName: product.name,
+          size: variant.size,
+          color: variant.color,
+          unitPrice: unitPrice(product, variant, wholesale),
+        },
+        qty: line.qty,
+      };
+    });
+    const pricing = computePricing({
+      lines: items.map((i) => ({
+        unitPrice: i.snapshot.unitPrice,
+        qty: i.qty,
+      })),
+      deliveryFee: input.deliveryFee,
+      discount: input.discount,
+    });
+    const status = input.status ?? "quoted";
+    const initialPayment = input.initialPayment;
+    const alreadyPaid = existing?.paidAmount ?? 0;
+    if (initialPayment && initialPayment.amount > pricing.total - alreadyPaid) {
+      throw new InvalidPaymentError("El abono supera el total");
+    }
+
+    // Apartar / entregar al crear: se valida y descuenta el stock antes de guardar nada.
+    const stockEffect =
+      status === "reserved" || status === "delivered"
+        ? planTransition(
+            "quoted",
+            status,
+            items,
+            Object.fromEntries(state.variants.map((v) => [v.id, v.stock])),
+          )
+        : undefined;
+    if (stockEffect && !stockEffect.ok) {
+      throw new OrderTransitionError(stockEffect.error);
+    }
+
+    const date = now();
+    const stamp = date.toISOString();
+    const orderId = existing?.id ?? newId();
+    const order: Order = OrderSchema.parse({
+      id: orderId,
+      number: existing?.number ?? nextOrderNumber(),
+      customerId: input.customerId,
+      status,
+      channel: input.channel,
+      items,
+      deliveryFee: pricing.deliveryFee,
+      discount: pricing.discount,
+      total: pricing.total,
+      paidAmount: alreadyPaid + (initialPayment?.amount ?? 0),
+      dueDate:
+        status === "reserved"
+          ? (input.dueDate ??
+            new Date(
+              date.getTime() +
+                state.settings.reservationDays * 24 * 60 * 60_000,
+            ).toISOString())
+          : undefined,
+      createdAt: existing?.createdAt ?? stamp,
+      updatedAt: stamp,
+      statusChangedAt:
+        existing && existing.status === status
+          ? existing.statusChangedAt
+          : stamp,
+    });
+    const payment = initialPayment
+      ? PaymentSchema.parse({
+          id: newId(),
+          orderId,
+          amount: initialPayment.amount,
+          method: initialPayment.method,
+          createdAt: stamp,
+        })
+      : undefined;
+
+    if (stockEffect?.ok) {
+      for (const { variantId, delta } of stockEffect.effect.deltas) {
+        find(state.variants, variantId, "Variante").stock += delta;
+      }
+    }
+    if (existing) {
+      state.orders[state.orders.findIndex((o) => o.id === existing.id)] = order;
+    } else {
+      state.orders.push(order);
+    }
+    if (payment) state.payments.push(payment);
+    return order;
+  }
+
   const orders: Repositories["orders"] = {
     list: (status) => read(() => sortedOrders(status)),
     get: (id) => read(() => find(state.orders, id, "Pedido")),
-    create: (input) =>
-      write(() => {
-        const customer = input.customerId
-          ? find(state.customers, input.customerId, "Cliente")
-          : undefined;
-        const qty = input.items.reduce((acc, i) => acc + i.qty, 0);
-        const wholesale = isWholesaleApplicable(qty, customer);
-        const items = input.items.map((line) => {
-          const variant = find(state.variants, line.variantId, "Variante");
-          const product = find(state.products, variant.productId, "Producto");
-          return {
-            variantId: variant.id,
-            snapshot: {
-              productName: product.name,
-              size: variant.size,
-              color: variant.color,
-              unitPrice: unitPrice(product, variant, wholesale),
-            },
-            qty: line.qty,
-          };
-        });
-        const pricing = computePricing({
-          lines: items.map((i) => ({
-            unitPrice: i.snapshot.unitPrice,
-            qty: i.qty,
-          })),
-          deliveryFee: input.deliveryFee,
-          discount: input.discount,
-        });
-        const status = input.status ?? "quoted";
-        const initialPayment = input.initialPayment;
-        if (initialPayment && initialPayment.amount > pricing.total) {
-          throw new InvalidPaymentError("El abono supera el total");
-        }
-
-        // Apartar / entregar al crear: se valida y descuenta el stock antes de guardar nada.
-        const stockEffect =
-          status === "reserved" || status === "delivered"
-            ? planTransition(
-                "quoted",
-                status,
-                items,
-                Object.fromEntries(state.variants.map((v) => [v.id, v.stock])),
-              )
-            : undefined;
-        if (stockEffect && !stockEffect.ok) {
-          throw new OrderTransitionError(stockEffect.error);
-        }
-
-        const date = now();
-        const stamp = date.toISOString();
-        const orderId = newId();
-        const order: Order = OrderSchema.parse({
-          id: orderId,
-          number: nextOrderNumber(),
-          customerId: input.customerId,
-          status,
-          channel: input.channel,
-          items,
-          deliveryFee: pricing.deliveryFee,
-          discount: pricing.discount,
-          total: pricing.total,
-          paidAmount: initialPayment?.amount ?? 0,
-          dueDate:
-            status === "reserved"
-              ? (input.dueDate ??
-                new Date(
-                  date.getTime() +
-                    state.settings.reservationDays * 24 * 60 * 60_000,
-                ).toISOString())
-              : undefined,
-          createdAt: stamp,
-          updatedAt: stamp,
-          statusChangedAt: stamp,
-        });
-        const payment = initialPayment
-          ? PaymentSchema.parse({
-              id: newId(),
-              orderId,
-              amount: initialPayment.amount,
-              method: initialPayment.method,
-              createdAt: stamp,
-            })
-          : undefined;
-
-        if (stockEffect?.ok) {
-          for (const { variantId, delta } of stockEffect.effect.deltas) {
-            find(state.variants, variantId, "Variante").stock += delta;
-          }
-        }
-        state.orders.push(order);
-        if (payment) state.payments.push(payment);
-        return order;
-      }),
+    create: (input) => write(() => placeOrder(input)),
+    update: (orderId, input) =>
+      write(() => placeOrder(input, find(state.orders, orderId, "Pedido"))),
     transition: (orderId, to) =>
       write(() => {
         const order = find(state.orders, orderId, "Pedido");

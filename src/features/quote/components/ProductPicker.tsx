@@ -17,6 +17,9 @@ type Props = {
   currency?: string;
   locale?: string;
   onSelect: (item: ProductWithVariants) => void;
+  /** `false` (consultas) muestra también las prendas agotadas. Por defecto solo con stock. */
+  onlyInStock?: boolean;
+  placeholder?: string;
 };
 
 /** Buscador de prendas siempre visible; solo muestra las que tienen stock. */
@@ -26,6 +29,8 @@ export function ProductPicker({
   currency,
   locale,
   onSelect,
+  onlyInStock = true,
+  placeholder = "Buscar prenda para agregar",
 }: Props) {
   const [query, setQuery] = useState("");
   const results = useMemo(
@@ -33,9 +38,9 @@ export function ProductPicker({
       filterProducts(items ?? [], {
         ...EMPTY_FILTERS,
         query,
-        onlyInStock: true,
+        onlyInStock,
       }),
-    [items, query],
+    [items, query, onlyInStock],
   );
 
   return (
@@ -43,7 +48,7 @@ export function ProductPicker({
       <SearchInput
         value={query}
         onChange={setQuery}
-        placeholder="Buscar prenda para agregar"
+        placeholder={placeholder}
       />
       {loading ? (
         <div className="flex flex-col gap-2">
@@ -53,7 +58,11 @@ export function ProductPicker({
       ) : results.length === 0 ? (
         <EmptyState
           title="Sin resultados"
-          description="Prueba con otro nombre o categoría. Las prendas agotadas no se muestran."
+          description={
+            onlyInStock
+              ? "Prueba con otro nombre o categoría. Las prendas agotadas no se muestran."
+              : "Prueba con otro nombre o categoría."
+          }
         />
       ) : (
         <ul className="flex max-h-72 flex-col gap-2 overflow-y-auto overscroll-contain">
@@ -84,7 +93,8 @@ export function ProductPicker({
                       {product.name}
                     </span>
                     <span className="block text-xs text-neutral-600">
-                      {product.category} · {totalStock} en stock
+                      {product.category} ·{" "}
+                      {totalStock === 0 ? "Agotado" : `${totalStock} en stock`}
                     </span>
                   </span>
                   <Money
