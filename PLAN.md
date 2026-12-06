@@ -126,7 +126,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 
 ### Fase 6 · Panel del día
 
-- [ ] **6.1 Cálculo de métricas**
+- [x] **6.1 Cálculo de métricas**
   - Objetivo: funciones puras: ventas cerradas hoy (cantidad y monto), dinero en apartados, por cobrar, apartados por vencer (≤ 2 días), tallas más consultadas (top 5, hoy / 7 días), stock bajo (≤ 2 unidades).
   - Archivos: `features/dashboard/logic.ts` + test, `data/repositories.ts` (`MetricsRepo`), mock.
   - Listo: tests con fecha fija (fake timers) dan los valores esperados del seed.
