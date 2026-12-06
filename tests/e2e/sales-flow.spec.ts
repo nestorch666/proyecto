@@ -149,3 +149,25 @@ test("consulta rápida en 3 toques y cotización sobre el mismo pedido", async (
     page.getByRole("button", { name: "Registrar consulta" }),
   ).toBeVisible();
 });
+
+test("crear un cliente desde Clientes: aparece en la lista y avisa del teléfono duplicado", async ({
+  page,
+}) => {
+  await page.goto("/clientes");
+  await page.getByRole("button", { name: "Nuevo cliente" }).first().click();
+  await page.getByRole("dialog").getByLabel("Nombre").fill("Zoe Nueva");
+  await page.getByRole("dialog").getByLabel("Teléfono").fill("+505 8700 1111");
+  await page.getByRole("button", { name: "Guardar cliente" }).click();
+  await expect(page.getByText("Cliente Zoe Nueva guardado")).toBeVisible();
+  await expect(page.locator("ul a", { hasText: "Zoe Nueva" })).toBeVisible();
+
+  // Mismo teléfono: ofrece abrir al existente en vez de duplicar.
+  await page.getByRole("button", { name: "Nuevo cliente" }).first().click();
+  await page.getByRole("dialog").getByLabel("Nombre").fill("Otra Zoe");
+  await page.getByRole("dialog").getByLabel("Teléfono").fill("+505 8700 1111");
+  await page.getByRole("button", { name: "Guardar cliente" }).click();
+  await expect(page.getByText("Ya existe: Zoe Nueva")).toBeVisible();
+  await page.getByRole("button", { name: "Abrir", exact: true }).click();
+  await expect(page).toHaveURL(/\/clientes\/.+/);
+  await expect(page.getByRole("heading", { name: "Zoe Nueva" })).toBeVisible();
+});
