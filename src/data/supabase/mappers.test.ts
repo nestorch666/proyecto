@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  customerFromRow,
+  customerToInsert,
+  customerToUpdate,
   productFromRow,
   productToInsert,
   productToUpdate,
@@ -113,5 +116,48 @@ describe("photoPathFromUrl", () => {
   });
   it("devuelve null para URLs que no son del bucket", () => {
     expect(photoPathFromUrl("/demo/camisa.svg")).toBeNull();
+  });
+});
+
+describe("mappers de clientes", () => {
+  const row: Tables<"customers"> = {
+    id: "44444444-4444-4444-8444-444444444444",
+    store_id: productRow.store_id,
+    name: "Ana",
+    phone: "+50588123456",
+    usual_size: null,
+    tags: ["vip", "mayorista"],
+    notes: null,
+    created_at: productRow.created_at,
+    updated_at: productRow.created_at,
+  };
+
+  it("fila → dominio: null pasa a ausente y las etiquetas se conservan", () => {
+    const c = customerFromRow(row);
+    expect(c.usualSize).toBeUndefined();
+    expect(c.notes).toBeUndefined();
+    expect(c.tags).toEqual(["vip", "mayorista"]);
+  });
+
+  it("dominio → fila: sin columnas protegidas al actualizar", () => {
+    const c = customerFromRow(row);
+    const update = customerToUpdate({
+      ...c,
+      usualSize: "M",
+      notes: "Prefiere azul",
+    });
+    expect(update).toEqual({
+      name: "Ana",
+      phone: "+50588123456",
+      usual_size: "M",
+      tags: ["vip", "mayorista"],
+      notes: "Prefiere azul",
+    });
+    expect(update).not.toHaveProperty("store_id");
+    expect(customerToInsert(c, "store-x")).toMatchObject({
+      id: c.id,
+      store_id: "store-x",
+      created_at: c.createdAt,
+    });
   });
 });

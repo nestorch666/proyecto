@@ -1,5 +1,6 @@
 import { createMemoryRepos, type MemoryRepos } from "./mock/memoryRepos";
 import type { Repositories } from "./repositories";
+import { createSupabaseCustomersRepo } from "./supabase/customersRepo";
 import { createSupabaseProductsRepo } from "./supabase/productsRepo";
 import { createSupabaseSettingsRepo } from "./supabase/settingsRepo";
 
@@ -19,7 +20,7 @@ function getMock(): MemoryRepos {
   return mock;
 }
 
-/** Repos de Supabase aún sin conectar (8.5–8.7): fallan con un mensaje claro. */
+/** Repos de Supabase aún sin conectar (8.6–8.7): fallan con un mensaje claro. */
 function notConnected<T extends object>(name: string): T {
   return new Proxy({} as T, {
     get: (_target, method) => () =>
@@ -35,7 +36,7 @@ function getSupabaseRepos(): Repositories {
   supabaseRepos ??= {
     products: createSupabaseProductsRepo(),
     settings: createSupabaseSettingsRepo(),
-    customers: notConnected("customers"),
+    customers: createSupabaseCustomersRepo(),
     orders: notConnected("orders"),
     metrics: notConnected("metrics"),
   };
