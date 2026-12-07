@@ -125,6 +125,7 @@ npm run lint        # biome check
 npm run format      # biome format --write
 npm test            # vitest run
 npm run test:e2e    # playwright (desde Fase 7)
+npm run db:start    # Supabase local (Docker) · db:stop · db:reset (aplica migrations + seed) · db:types
 ```
 
 ## 11. Variables de entorno

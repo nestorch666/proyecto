@@ -158,9 +158,9 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Archivos: `vite.config.ts`, `public/manifest.webmanifest`, `public/icons/*`.
   - Listo: URL pública abre en celular, se instala en pantalla de inicio, Lighthouse móvil ≥ 90 en Performance y Accesibilidad.
 
-- [ ] **7.3b Deploy de la demo en Vercel** (lo hace la persona dueña del repo)
+- [x] **7.3b Deploy de la demo en Vercel** (lo hace la persona dueña del repo)
   - Objetivo: conectar `nestorch666/proyecto` en vercel.com (Add New → Project, framework Vite; `vercel.json` ya fija `VITE_DATA_SOURCE=mock`, el rewrite SPA y las cabeceras de caché).
-  - Listo: la URL pública abre en el celular, "Añadir a pantalla de inicio" instala la app con el ícono "CT" y Lighthouse móvil sobre esa URL da ≥ 90 en Performance y Accesibilidad (local: 98 / 100).
+  - Listo: la URL pública abre en el celular, "Añadir a pantalla de inicio" instala la app con el ícono "CT" y Lighthouse móvil sobre esa URL da ≥ 90 en Performance y Accesibilidad (local: 98 / 100). Hecho: https://crm-tienda-one.vercel.app — Lighthouse móvil 99 / 100 / 100 (Performance / Accesibilidad / Buenas prácticas); instalable y operativa sin red. Falta solo confirmar la instalación en el celular real (7.4).
 
 - [ ] **7.4 Validación con tienda real (sin código)**
   - Objetivo: sesión de 30 min con 1–2 vendedoras usando la demo; medir tiempo de cotización y anotar fricciones.
@@ -171,10 +171,17 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 
 ## ETAPA 2 — MVP con Supabase
 
-- [ ] **8.1 Proyecto Supabase y esquema**
+- [x] **8.1 Proyecto Supabase y esquema** (migración validada en PostgreSQL 16; `db reset` con Docker queda en 8.1b)
   - Objetivo: Supabase CLI, migración inicial: `stores`, `store_members`, `products`, `variants`, `customers`, `orders`, `order_items`, `payments`, `settings`; enums de estado; `store_id` en todas las tablas; índices (teléfono, estado, fechas); `updated_at` por trigger.
   - Archivos: `supabase/config.toml`, `supabase/migrations/0001_init.sql`, `src/data/supabase/types.ts` (generado).
   - Listo: `supabase db reset` aplica sin errores en local; tipos generados compilan.
+  - Hecho: `supabase/config.toml` (project_id `crm-tienda`), `0001_init.sql` (9 tablas, 4 enums, `store_id` + FKs compuestas `(store_id, id)`, índices, trigger `updated_at`, RLS activada **sin políticas** hasta 8.2), `seed.sql` vacío, `src/data/supabase/types.ts` (formato `supabase gen types`, generado con `scripts/gen-db-types.py`), scripts `db:*`, `.env.example` y un test (`schema.test.ts`) que falla si SQL/tipos se desalinean de `domain/schemas.ts`. Aplicada y probada (restricciones, aislamiento entre tiendas, cascadas, trigger) en PostgreSQL 16 con un `auth.users` de prueba.
+  - Decisiones: dinero en `bigint` (centavos); `stores.last_order_number` es el contador del correlativo (lo incrementa la RPC de 8.2; el cliente formatea `#0042`); `stores.timezone` (default `America/Managua`) para 8.7; `settings` 1:1 con `StoreSettings` (el nombre vive en `settings.store_name`); `store_members.role` (`owner`/`seller`) ya previsto; borrar un cliente deja el pedido sin cliente; una variante vendida no se puede borrar. `@supabase/supabase-js` **no** se instala aún (primer uso en 8.3/8.4); la CLI se usa con `npx supabase@2.122.1` (sin dependencia nueva: su postinstall descarga un binario y no queremos eso en el build de Vercel).
+
+- [ ] **8.1b Verificar `supabase db reset` en local (Docker)**
+  - Objetivo: correr `npm run db:reset` con Docker y confirmar que `0001_init.sql` aplica en la imagen real de Supabase (con su `auth` real); si `supabase gen types --local` difiere de `types.ts`, quedarse con la salida de la CLI.
+  - Requisito: máquina con Docker y acceso a los registros de imágenes (`ghcr.io`, `docker.io`), p. ej. el equipo de la persona dueña del repo; o un proyecto Supabase en la nube (`supabase db push`).
+  - Listo: `npm run db:reset` termina sin errores y `npm run db:types` no deja cambios en git.
 
 - [ ] **8.2 Seguridad (RLS) y funciones atómicas**
   - Objetivo: RLS por membresía de tienda; RPC `transition_order(order_id, to_status)` y `add_payment(...)` con bloqueo de filas y reglas de stock idénticas al mock; secuencia de número de pedido por tienda.
@@ -227,3 +234,62 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 - Recordatorios automáticos (WhatsApp Business API).
 - Reportes semanales/mensuales y exportación.
 
+
+---
+
+## Backlog de mejoras (post-demo, por priorizar tras 7.4)
+
+> Ideas surgidas al cerrar la Etapa 1. **Nada de esto es tarea activa**: se decide el orden con los hallazgos de 7.4. Orden recomendado: 7.4 → Etapa 2 completa → bloque "Alto valor" en el orden indicado. Marcas: ✔ = ya hay base en el código; ⚠ = depende de la Etapa 2 (Supabase).
+
+### A. Alto valor (primeras después de la Etapa 2)
+1. **Sincronización entre dispositivos y respaldo** ⚠ — hoy los datos viven en `localStorage` de un solo celular. Es el objetivo de 8.1–8.9.
+2. **Fotos reales de las prendas** ⚠ — subir desde la cámara (Storage, compresión WebP ≤ 1200 px; ver 8.4) y varias fotos por prenda.
+3. **Enviar la foto de la prenda por WhatsApp** — compartir imagen + precio + tallas con la hoja de compartir del celular (hoy la cotización es solo texto). Depende de 2.
+4. **Lista de espera por talla agotada** ✔ — las consultas sobre tallas sin stock ya se registran (5.4). Al reponer, avisar "N personas preguntaron por la L" y preparar el mensaje para cada una.
+5. **Importación por CSV** ⚠ — ya es la tarea 8.8; decide la adopción en tiendas con catálogo grande.
+6. **Notificaciones push de apartados por vencer** ⚠ — hoy solo aparecen en Inicio. Añadir acción "liberar stock de los vencidos" de un toque.
+
+### B. Ventas y pedidos
+- **Cambios y devoluciones** (cambio de talla) con efecto correcto en stock; hoy `delivered` es final.
+- **Repetir pedido** desde la ficha de la clienta ("volver a pedir lo último").
+- **Editar un apartado** (agregar/quitar prendas) sin cancelar y rehacer.
+- **Nota interna por pedido** y foto del comprobante de transferencia.
+- **Envíos**: dirección, empresa, número de guía y estado "Enviado".
+- **Descuentos automáticos** por cliente VIP o por cantidad, y cupones.
+- **Ticket / PDF de la cotización** para imprimir o compartir.
+
+### C. Catálogo e inventario
+- **SKU y código de barras** (escaneo con la cámara para venta en tienda).
+- **Costo y margen de ganancia** por prenda (hoy no se guarda el costo).
+- **Historial de movimientos de stock** (quién, cuándo, por qué).
+- **Ajuste de stock en lote** y **reposición sugerida** según ventas.
+- **Colecciones / temporadas**.
+- Catálogo público compartible por link (ya en Pendientes).
+
+### D. Clientes y seguimiento
+- **Clientes inactivos** ("sin comprar hace 60 días") con mensaje de reactivación listo.
+- **Cumpleaños** y recordatorios de seguimiento ("preguntó hace 3 días y no cerró").
+- **Más plantillas de WhatsApp**: agradecimiento, "llegó tu pedido", "volvió la talla L" (hoy: cotización y recordatorio de pago ✔).
+- **Medidas y preferencias** además de la talla habitual; **saldo a favor**.
+
+### E. Panel y reportes
+- Ventas por día/semana/mes, ticket promedio y ganancia (requiere costos).
+- **Embudo de conversión**: consultas que terminan en venta y tiempo de cierre.
+- **Canal que más vende** y **prendas más vendidas** (el canal ya se guarda ✔).
+- **Cierre de caja diario** por método de pago (los pagos ya guardan método ✔).
+- **Exportar a CSV/PDF** y **meta de ventas** mensual.
+
+### F. Equipo y operación ⚠
+- **Roles** (dueña ve costos y reportes; vendedora solo vende) — ya en Pendientes.
+- **Bitácora** de quién hizo cada cambio; **multi-tienda** (sucursales).
+
+### G. Calidad técnica
+- **Modo sin conexión con cola de sincronización** (vender sin señal y subir después) ⚠.
+- **Modo oscuro** y tamaño de letra ajustable.
+- **Monitoreo de errores** (Sentry, ver 8.9) y analítica de uso respetuosa con la privacidad.
+- Más monedas; ampliar la prueba E2E de foco (ya en Pendientes).
+
+### H. Integraciones (largo plazo, solo si las piden clientes)
+- **WhatsApp Business API** para recordatorios automáticos (costo y aprobación) — ya en Pendientes.
+- **Instagram / Facebook**: hoy solo se registra el canal; sus APIs de mensajes son limitadas.
+- **Pagos con QR o pasarela local**, **Google Sheets** y **facturación electrónica** según normativa del país.
