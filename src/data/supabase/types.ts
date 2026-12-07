@@ -6,45 +6,68 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[];
 
-// Generado por scripts/gen-db-types.py a partir de supabase/migrations (mismo formato que
-// `npm run db:types`, que lo reemplazará cuando haya Docker). No editar a mano.
-
 export type Database = {
+  graphql_public: {
+    Tables: {
+      [_ in never]: never;
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json;
+          operationName?: string;
+          query?: string;
+          variables?: Json;
+        };
+        Returns: Json;
+      };
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
   public: {
     Tables: {
       customers: {
         Row: {
-          id: string;
-          store_id: string;
-          name: string;
-          phone: string;
-          usual_size: string | null;
-          tags: string[];
-          notes: string | null;
           created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          id?: string;
-          store_id: string;
+          id: string;
           name: string;
+          notes: string | null;
           phone: string;
-          usual_size?: string | null;
-          tags?: string[];
-          notes?: string | null;
+          store_id: string;
+          tags: string[];
+          updated_at: string;
+          usual_size: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
           created_at?: string;
+          id?: string;
+          name: string;
+          notes?: string | null;
+          phone: string;
+          store_id: string;
+          tags?: string[];
           updated_at?: string;
+          usual_size?: string | null;
         };
         Update: {
-          id?: string;
-          store_id?: string;
-          name?: string;
-          phone?: string;
-          usual_size?: string | null;
-          tags?: string[];
-          notes?: string | null;
           created_at?: string;
+          id?: string;
+          name?: string;
+          notes?: string | null;
+          phone?: string;
+          store_id?: string;
+          tags?: string[];
           updated_at?: string;
+          usual_size?: string | null;
         };
         Relationships: [
           {
@@ -58,43 +81,44 @@ export type Database = {
       };
       order_items: {
         Row: {
+          color: string;
+          created_at: string;
           id: string;
-          store_id: string;
           order_id: string;
-          variant_id: string;
           position: number;
           product_name: string;
-          size: string;
-          color: string;
-          unit_price: number;
           qty: number;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
+          size: string;
           store_id: string;
-          order_id: string;
+          unit_price: number;
           variant_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          color: string;
+          created_at?: string;
+          id?: string;
+          order_id: string;
           position?: number;
           product_name: string;
-          size: string;
-          color: string;
-          unit_price: number;
           qty: number;
-          created_at?: string;
+          size: string;
+          store_id: string;
+          unit_price: number;
+          variant_id: string;
         };
         Update: {
+          color?: string;
+          created_at?: string;
           id?: string;
-          store_id?: string;
           order_id?: string;
-          variant_id?: string;
           position?: number;
           product_name?: string;
-          size?: string;
-          color?: string;
-          unit_price?: number;
           qty?: number;
-          created_at?: string;
+          size?: string;
+          store_id?: string;
+          unit_price?: number;
+          variant_id?: string;
         };
         Relationships: [
           {
@@ -115,52 +139,53 @@ export type Database = {
       };
       orders: {
         Row: {
-          id: string;
-          store_id: string;
-          number: number;
-          customer_id: string | null;
-          status: Database["public"]["Enums"]["order_status"];
           channel: Database["public"]["Enums"]["order_channel"];
+          created_at: string;
+          customer_id: string | null;
           delivery_fee: number;
           discount: number;
-          total: number;
-          paid_amount: number;
           due_date: string | null;
-          created_at: string;
-          updated_at: string;
-          status_changed_at: string;
-        };
-        Insert: {
-          id?: string;
-          store_id: string;
+          id: string;
           number: number;
-          customer_id?: string | null;
-          status?: Database["public"]["Enums"]["order_status"];
+          paid_amount: number;
+          status: Database["public"]["Enums"]["order_status"];
+          status_changed_at: string;
+          store_id: string;
+          total: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
           channel?: Database["public"]["Enums"]["order_channel"];
+          created_at?: string;
+          customer_id?: string | null;
           delivery_fee?: number;
           discount?: number;
-          total: number;
-          paid_amount?: number;
           due_date?: string | null;
-          created_at?: string;
-          updated_at?: string;
+          id?: string;
+          number: number;
+          paid_amount?: number;
+          status?: Database["public"]["Enums"]["order_status"];
           status_changed_at?: string;
+          store_id: string;
+          total: number;
+          updated_at?: string;
         };
         Update: {
-          id?: string;
-          store_id?: string;
-          number?: number;
-          customer_id?: string | null;
-          status?: Database["public"]["Enums"]["order_status"];
           channel?: Database["public"]["Enums"]["order_channel"];
+          created_at?: string;
+          customer_id?: string | null;
           delivery_fee?: number;
           discount?: number;
-          total?: number;
-          paid_amount?: number;
           due_date?: string | null;
-          created_at?: string;
-          updated_at?: string;
+          id?: string;
+          number?: number;
+          paid_amount?: number;
+          status?: Database["public"]["Enums"]["order_status"];
           status_changed_at?: string;
+          store_id?: string;
+          total?: number;
+          updated_at?: string;
         };
         Relationships: [
           {
@@ -181,28 +206,29 @@ export type Database = {
       };
       payments: {
         Row: {
-          id: string;
-          store_id: string;
-          order_id: string;
           amount: number;
-          method: Database["public"]["Enums"]["payment_method"];
           created_at: string;
-        };
-        Insert: {
-          id?: string;
-          store_id: string;
+          id: string;
+          method: Database["public"]["Enums"]["payment_method"];
           order_id: string;
+          store_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
           amount: number;
-          method?: Database["public"]["Enums"]["payment_method"];
           created_at?: string;
+          id?: string;
+          method?: Database["public"]["Enums"]["payment_method"];
+          order_id: string;
+          store_id: string;
         };
         Update: {
-          id?: string;
-          store_id?: string;
-          order_id?: string;
           amount?: number;
-          method?: Database["public"]["Enums"]["payment_method"];
           created_at?: string;
+          id?: string;
+          method?: Database["public"]["Enums"]["payment_method"];
+          order_id?: string;
+          store_id?: string;
         };
         Relationships: [
           {
@@ -216,40 +242,41 @@ export type Database = {
       };
       products: {
         Row: {
-          id: string;
-          store_id: string;
-          name: string;
+          active: boolean;
           category: string;
+          created_at: string;
+          id: string;
+          name: string;
           photo_url: string | null;
           price: number;
-          wholesale_price: number | null;
-          active: boolean;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          id?: string;
           store_id: string;
-          name: string;
+          updated_at: string;
+          wholesale_price: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
           category: string;
+          created_at?: string;
+          id?: string;
+          name: string;
           photo_url?: string | null;
           price: number;
-          wholesale_price?: number | null;
-          active?: boolean;
-          created_at?: string;
+          store_id: string;
           updated_at?: string;
+          wholesale_price?: number | null;
         };
         Update: {
-          id?: string;
-          store_id?: string;
-          name?: string;
+          active?: boolean;
           category?: string;
+          created_at?: string;
+          id?: string;
+          name?: string;
           photo_url?: string | null;
           price?: number;
-          wholesale_price?: number | null;
-          active?: boolean;
-          created_at?: string;
+          store_id?: string;
           updated_at?: string;
+          wholesale_price?: number | null;
         };
         Relationships: [
           {
@@ -263,40 +290,41 @@ export type Database = {
       };
       settings: {
         Row: {
-          store_id: string;
-          store_name: string;
-          currency: string;
-          locale: string;
-          default_delivery_fee: number;
-          whatsapp_template: string;
-          reservation_days: number;
-          payment_info: string;
           created_at: string;
-          updated_at: string;
-        };
-        Insert: {
+          currency: string;
+          default_delivery_fee: number;
+          locale: string;
+          payment_info: string;
+          reservation_days: number;
           store_id: string;
           store_name: string;
-          currency?: string;
-          locale?: string;
-          default_delivery_fee?: number;
-          whatsapp_template?: string;
-          reservation_days?: number;
-          payment_info?: string;
+          updated_at: string;
+          whatsapp_template: string;
+        };
+        ComputedFields: never;
+        Insert: {
           created_at?: string;
+          currency?: string;
+          default_delivery_fee?: number;
+          locale?: string;
+          payment_info?: string;
+          reservation_days?: number;
+          store_id: string;
+          store_name: string;
           updated_at?: string;
+          whatsapp_template?: string;
         };
         Update: {
+          created_at?: string;
+          currency?: string;
+          default_delivery_fee?: number;
+          locale?: string;
+          payment_info?: string;
+          reservation_days?: number;
           store_id?: string;
           store_name?: string;
-          currency?: string;
-          locale?: string;
-          default_delivery_fee?: number;
-          whatsapp_template?: string;
-          reservation_days?: number;
-          payment_info?: string;
-          created_at?: string;
           updated_at?: string;
+          whatsapp_template?: string;
         };
         Relationships: [
           {
@@ -310,22 +338,23 @@ export type Database = {
       };
       store_members: {
         Row: {
-          store_id: string;
-          user_id: string;
-          role: Database["public"]["Enums"]["member_role"];
           created_at: string;
-        };
-        Insert: {
+          role: Database["public"]["Enums"]["member_role"];
           store_id: string;
           user_id: string;
-          role?: Database["public"]["Enums"]["member_role"];
+        };
+        ComputedFields: never;
+        Insert: {
           created_at?: string;
+          role?: Database["public"]["Enums"]["member_role"];
+          store_id: string;
+          user_id: string;
         };
         Update: {
+          created_at?: string;
+          role?: Database["public"]["Enums"]["member_role"];
           store_id?: string;
           user_id?: string;
-          role?: Database["public"]["Enums"]["member_role"];
-          created_at?: string;
         };
         Relationships: [
           {
@@ -335,71 +364,66 @@ export type Database = {
             referencedRelation: "stores";
             referencedColumns: ["id"];
           },
-          {
-            foreignKeyName: "store_members_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: false;
-            referencedRelation: "users";
-            referencedColumns: ["id"];
-          },
         ];
       };
       stores: {
         Row: {
-          id: string;
-          timezone: string;
-          last_order_number: number;
           created_at: string;
+          id: string;
+          last_order_number: number;
+          timezone: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
-          id?: string;
-          timezone?: string;
-          last_order_number?: number;
           created_at?: string;
+          id?: string;
+          last_order_number?: number;
+          timezone?: string;
           updated_at?: string;
         };
         Update: {
-          id?: string;
-          timezone?: string;
-          last_order_number?: number;
           created_at?: string;
+          id?: string;
+          last_order_number?: number;
+          timezone?: string;
           updated_at?: string;
         };
         Relationships: [];
       };
       variants: {
         Row: {
+          color: string;
+          created_at: string;
           id: string;
-          store_id: string;
+          price_override: number | null;
           product_id: string;
           size: string;
-          color: string;
           stock: number;
-          price_override: number | null;
-          created_at: string;
+          store_id: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
+          color: string;
+          created_at?: string;
           id?: string;
-          store_id: string;
+          price_override?: number | null;
           product_id: string;
           size: string;
-          color: string;
           stock?: number;
-          price_override?: number | null;
-          created_at?: string;
+          store_id: string;
           updated_at?: string;
         };
         Update: {
+          color?: string;
+          created_at?: string;
           id?: string;
-          store_id?: string;
+          price_override?: number | null;
           product_id?: string;
           size?: string;
-          color?: string;
           stock?: number;
-          price_override?: number | null;
-          created_at?: string;
+          store_id?: string;
           updated_at?: string;
         };
         Relationships: [
@@ -413,8 +437,12 @@ export type Database = {
         ];
       };
     };
-    Views: { [_ in never]: never };
-    Functions: { [_ in never]: never };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      [_ in never]: never;
+    };
     Enums: {
       member_role: "owner" | "seller";
       order_channel: "whatsapp" | "instagram" | "facebook" | "tienda";
@@ -426,17 +454,142 @@ export type Database = {
         | "cancelled";
       payment_method: "efectivo" | "transferencia" | "pago_movil" | "otro";
     };
-    CompositeTypes: { [_ in never]: never };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
   };
 };
 
-type PublicSchema = Database["public"];
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">;
 
-export type Tables<T extends keyof PublicSchema["Tables"]> =
-  PublicSchema["Tables"][T]["Row"];
-export type TablesInsert<T extends keyof PublicSchema["Tables"]> =
-  PublicSchema["Tables"][T]["Insert"];
-export type TablesUpdate<T extends keyof PublicSchema["Tables"]> =
-  PublicSchema["Tables"][T]["Update"];
-export type Enums<T extends keyof PublicSchema["Enums"]> =
-  PublicSchema["Enums"][T];
+type DefaultSchema = DatabaseWithoutInternals[Extract<
+  keyof Database,
+  "public"
+>];
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R;
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R;
+      }
+      ? R
+      : never
+    : never;
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I;
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I;
+      }
+      ? I
+      : never
+    : never;
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U;
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U;
+      }
+      ? U
+      : never
+    : never;
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never;
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never;
+
+export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
+  public: {
+    Enums: {
+      member_role: ["owner", "seller"],
+      order_channel: ["whatsapp", "instagram", "facebook", "tienda"],
+      order_status: ["inquiry", "quoted", "reserved", "delivered", "cancelled"],
+      payment_method: ["efectivo", "transferencia", "pago_movil", "otro"],
+    },
+  },
+} as const;

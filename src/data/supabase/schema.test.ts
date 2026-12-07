@@ -178,8 +178,9 @@ describe("8.1 · types.ts", () => {
   const source = Object.values(typesSource)[0] ?? "";
 
   it("declara las mismas tablas que la migración", () => {
-    const m = source.match(/Tables: \{([\s\S]*?)\n {4}\};/);
-    const names = [...(m?.[1] ?? "").matchAll(/^ {6}(\w+): \{/gm)].map(
+    const from = source.indexOf("  public: {");
+    const to = source.indexOf("Views: {", from);
+    const names = [...source.slice(from, to).matchAll(/^ {6}(\w+): \{/gm)].map(
       (x) => x[1],
     );
     expect(names.sort()).toEqual([...TABLES].sort());
