@@ -209,9 +209,12 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Verificado con Supabase local real (Auth + Storage + navegador 390×844): alta de prenda con foto 3000×2000 PNG (3016 KB → 1200×800 WebP 164 KB), URL pública abre sin sesión, precio exacto en centavos tras recargar, edición con foto vertical (1000×1500 → 800×1200) que borra la anterior, ajuste de stock y de ajustes de tienda persistentes.
   - Pendiente de la persona: ejecutar `0005_storage.sql` en el SQL Editor de la nube (ver `docs/supabase-nube.md`).
 
-- [ ] **8.5 Repositorio de clientes**
+- [x] **8.5 Repositorio de clientes**
   - Archivos: `src/data/supabase/customersRepo.ts`.
   - Listo: alta, edición, búsqueda y duplicados funcionan contra la BD (restricción única `store_id + phone`).
+  - Hecho: `customersRepo.ts` (`list` en orden alfabético "es" como el mock, `get`, `findByPhone`, `save`), mapeos `customerFromRow/ToInsert/ToUpdate` en `mappers.ts` (+ tests) y conexión en `data/index.ts`. `save` normaliza a E.164 (`InvalidPhoneError`), avisa antes con `DuplicatePhoneError(existente)` y, si otra persona guarda el mismo teléfono a la vez, traduce el error 23505 de la restricción única al mismo `DuplicatePhoneError`; editar conservando el propio teléfono no es duplicado. Update sin `upsert` (columnas protegidas de 0002). `features/customers/*` sin cambios.
+  - Alcance real: la **búsqueda** (nombre sin acentos o dígitos del teléfono) y el **resumen de historial** (última compra, saldo pendiente, total comprado) son lógica de cliente (`features/customers/logic.ts`) sobre `customers.list()` y los pedidos; la búsqueda ya funciona contra la BD, pero el resumen mostrará "Sin compras" hasta conectar los pedidos en **8.6** (la lista y la ficha no se rompen mientras tanto).
+  - Verificado con Supabase local real (Auth + navegador 390×844): alta de 3 clientes (orden "Ana, Beto, Édgar"), búsqueda "perez" y "0011", "Sin resultados", duplicado escrito distinto (`505-88123456` → "Ya existe: Ana Pérez") con botón Abrir, edición con nota persistente, cambio a teléfono ajeno → "Ya existe: Beto Ruiz", segunda tienda no ve clientes ajenos y puede repetir teléfono.
 
 - [ ] **8.6 Repositorio de pedidos y pagos**
   - Objetivo: crear pedido con ítems (snapshot de precio), transiciones y abonos vía RPC.

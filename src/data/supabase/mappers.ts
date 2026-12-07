@@ -1,4 +1,6 @@
 import {
+  type Customer,
+  CustomerSchema,
   type Product,
   ProductSchema,
   type StoreSettings,
@@ -106,5 +108,42 @@ export function settingsToUpdate(s: StoreSettings): TablesUpdate<"settings"> {
     whatsapp_template: s.whatsappTemplate,
     reservation_days: s.reservationDays,
     payment_info: s.paymentInfo,
+  };
+}
+
+export function customerFromRow(row: Tables<"customers">): Customer {
+  return CustomerSchema.parse({
+    id: row.id,
+    name: row.name,
+    phone: row.phone,
+    usualSize: row.usual_size ?? undefined,
+    tags: row.tags,
+    notes: row.notes ?? undefined,
+    createdAt: row.created_at,
+  });
+}
+
+/** Columnas editables (las mismas que permite el GRANT de 0002). */
+export function customerToUpdate(c: Customer): TablesUpdate<"customers"> {
+  return {
+    name: c.name,
+    phone: c.phone,
+    usual_size: c.usualSize ?? null,
+    tags: c.tags,
+    notes: c.notes ?? null,
+  };
+}
+
+export function customerToInsert(
+  c: Customer,
+  storeId: string,
+): TablesInsert<"customers"> {
+  return {
+    ...customerToUpdate(c),
+    id: c.id,
+    store_id: storeId,
+    name: c.name,
+    phone: c.phone,
+    created_at: c.createdAt,
   };
 }
