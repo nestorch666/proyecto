@@ -107,13 +107,20 @@ describe("8.1 · migración 0001_init", () => {
     }
   });
 
-  it("RLS activada en todas las tablas (sin políticas hasta 8.2)", () => {
+  it("RLS activada en todas las tablas y con política de lectura por miembro", () => {
     for (const t of TABLES) {
       expect(sql, t).toContain(
         `alter table public.${t} enable row level security;`,
       );
+      expect(sql, t).toMatch(
+        new RegExp(
+          `create policy ${t}_select_member\\s+on public\\.${t}\\s+for select\\s+to authenticated`,
+        ),
+      );
     }
-    expect(sql).not.toMatch(/create policy/i);
+    // Ninguna política para anon ni public, y ninguna abierta a todos.
+    expect(sql).not.toMatch(/create policy[^;]*\bto\s+(anon|public)\b/i);
+    expect(sql).not.toMatch(/using\s*\(\s*true\s*\)/i);
   });
 
   it("las tablas con updated_at tienen su trigger", () => {

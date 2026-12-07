@@ -184,10 +184,13 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Listo: `npm run db:reset` termina sin errores y `npm run db:types` no deja cambios en git.
   - Hecho: con Docker y acceso a `ghcr.io` (+ `pkg-containers.githubusercontent.com`), `supabase start` + `supabase db reset` aplican `0001_init.sql` y el seed sin errores sobre PostgreSQL 17.11 de Supabase; las 9 tablas con RLS activada; la batería de restricciones da el mismo resultado que en PG 16; `supabase gen types --local` reemplazó a nuestro generador (se eliminó `scripts/`) y `npm run db:types` es idempotente. Nota: la CLI descarga también las imágenes de otros servicios aunque se excluyan con `-x`; para 8.2 basta la base (`npm run db:reset`).
 
-- [ ] **8.2 Seguridad (RLS) y funciones atómicas**
-  - Objetivo: RLS por membresía de tienda; RPC `transition_order(order_id, to_status)` y `add_payment(...)` con bloqueo de filas y reglas de stock idénticas al mock; secuencia de número de pedido por tienda.
-  - Archivos: `supabase/migrations/0002_rls.sql`, `0003_rpc.sql`, `supabase/tests/*.sql` (pgTAP) o test de integración.
-  - Listo: un usuario no ve datos de otra tienda; apartar sin stock falla sin cambios parciales; dos apartados simultáneos de la última unidad → solo uno gana.
+- [x] **8.2a Políticas RLS por membresía de tienda**
+  - Hecho: `supabase/migrations/0002_rls.sql` (helpers `is_store_member/is_store_owner` SECURITY DEFINER con `search_path=''`; GRANTs por tabla/columna como defensa en profundidad; políticas solo `TO authenticated`, anon sin acceso) y `supabase/tests/rls.test.sql` (pgTAP, 69 aserciones como usuarios suplantados: aislamiento de lectura y escritura entre tiendas, anon, usuario sin tienda, owner vs seller). Verificado contra Postgres real: `npm run db:reset` + `npm run db:test` → 69/69. Pruebas validadas con mutaciones (política abierta, DELETE abierto, anon con SELECT, helper siempre true, seller como owner → todas detectadas).
+  - Decisiones: `orders`, `order_items` y `payments` son solo lectura para clientes (escritura únicamente vía RPC SECURITY DEFINER de 8.2b); sin DELETE salvo `store_members`; solo owner gestiona miembros y `stores.timezone`; `store_id` y `last_order_number` no son modificables por clientes. Nuevo script `npm run db:test`; `types.ts` regenerado (incluye los helpers).
+- [ ] **8.2b Funciones atómicas (RPC) y número de pedido**
+  - Objetivo: `supabase/migrations/0003_rpc.sql` con `create_order`, `update_order`, `transition_order`, `add_payment` (SECURITY DEFINER, validan membresía), bloqueo de filas en orden fijo, número vía `stores.last_order_number`, errores tipados (`insufficient_stock`, `invalid_transition`, `invalid_payment`, `not_found`) y cálculo de precios alineado con `domain/pricing.ts`.
+  - Archivos: `0003_rpc.sql`, `supabase/tests/rpc.test.sql` (pgTAP) + script de concurrencia.
+  - Listo: apartar sin stock falla sin cambios parciales; dos apartados simultáneos de la última unidad → solo uno gana; las reglas igualan al mock.
 
 - [ ] **8.3 Autenticación y onboarding**
   - Objetivo: login con magic link / OTP por email; en el primer ingreso crear tienda y ajustes; rutas protegidas; cerrar sesión.

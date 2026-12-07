@@ -15,7 +15,8 @@
     "db:start": "npx --yes supabase@2.122.1 start",
     "db:stop": "npx --yes supabase@2.122.1 stop",
     "db:reset": "npx --yes supabase@2.122.1 db reset",
-    "db:types": "npx --yes supabase@2.122.1 gen types typescript --local > src/data/supabase/types.ts && biome format --write src/data/supabase/types.ts"
+    "db:types": "npx --yes supabase@2.122.1 gen types typescript --local > src/data/supabase/types.ts && biome format --write src/data/supabase/types.ts",
+    "db:test": "npx --yes supabase@2.122.1 test db"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",

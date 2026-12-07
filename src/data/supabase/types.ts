@@ -441,7 +441,8 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      is_store_member: { Args: { p_store_id: string }; Returns: boolean };
+      is_store_owner: { Args: { p_store_id: string }; Returns: boolean };
     };
     Enums: {
       member_role: "owner" | "seller";
