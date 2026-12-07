@@ -1,5 +1,6 @@
 import { Home, Plus, Shirt, ShoppingBag, Users } from "lucide-react";
 import { NavLink, Outlet } from "react-router";
+import { SignOutButton } from "../features/auth/components/SignOutButton";
 
 const items = [
   { to: "/", label: "Inicio", icon: Home, end: true },
@@ -14,6 +15,7 @@ export function AppShell() {
     <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-white shadow-sm">
       <header className="sticky top-0 z-10 flex h-14 items-center border-b border-neutral-200 bg-white px-4">
         <span className="text-base font-bold text-pink-700">CRM Tienda</span>
+        <SignOutButton />
       </header>
       <main className="flex-1 p-4 pb-24">
         <Outlet />

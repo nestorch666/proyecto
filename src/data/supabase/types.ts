@@ -453,6 +453,15 @@ export type Database = {
         Args: { p_input: Json; p_store_id: string };
         Returns: string;
       };
+      create_store: {
+        Args: {
+          p_currency?: string;
+          p_locale?: string;
+          p_name: string;
+          p_timezone?: string;
+        };
+        Returns: string;
+      };
       is_store_member: { Args: { p_store_id: string }; Returns: boolean };
       is_store_owner: { Args: { p_store_id: string }; Returns: boolean };
       transition_order: {

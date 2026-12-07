@@ -194,10 +194,12 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Verificado: `npm run db:reset`, `npm run db:test` (120/120: RLS 69 + RPC 51), `npm run db:test:concurrency`, typecheck, lint, test y build. `types.ts` regenerado (incluye las funciones).
   - Nota para 8.5: el contrato del repo trata `transition` y `update` con los mismos errores que el mock; `create_order` recibe `p_store_id` (la tienda activa del usuario, 8.3).
 
-- [ ] **8.3 Autenticación y onboarding**
-  - Objetivo: login con magic link / OTP por email; en el primer ingreso crear tienda y ajustes; rutas protegidas; cerrar sesión.
-  - Archivos: `src/lib/supabase.ts`, `src/features/auth/*`, `src/app/router.tsx`.
-  - Listo: usuario nuevo entra, crea su tienda y llega al panel vacío con estados vacíos útiles.
+- [x] **8.3 Autenticación y onboarding**
+  - Objetivo: login con código OTP de 6 dígitos por correo; en el primer ingreso crear tienda y ajustes; rutas protegidas; cerrar sesión.
+  - Hecho: `0004_onboarding.sql` (`create_store(nombre, moneda, idioma, zona)`: tienda + ajustes + membresía `owner` en una transacción; una tienda por persona; errores `forbidden`/`already_has_store`/`invalid_input`) con `supabase/tests/onboarding.test.sql` (17 aserciones; `db:test` = 137). Dependencia nueva **`@supabase/supabase-js`** (cliente oficial de Auth/PostgREST; sin ella habría que reimplementar sesión, renovación de tokens y llamadas). `src/lib/supabase.ts` (cliente perezoso + `authEnabled`), `src/features/auth/` (`logic.ts` + tests, `hooks.ts`, `LoginPage` correo→código con reenvío a 30 s, `OnboardingPage` nombre+moneda con zona horaria del dispositivo, `AuthGate`/`GuestGate`, `SignOutButton` en el header, `StoreReadyPage`). Con `VITE_DATA_SOURCE=mock` no cambia nada (demo, E2E y Vercel igual).
+  - Verificado de punta a punta con Supabase local real (Auth + Mailpit + PostgREST) y navegador a 390×844: redirección sin sesión, correo inválido, código incorrecto, alta de tienda (datos guardados con rol `owner`), persistencia al recargar, `/acceso` y `/bienvenida` con tienda → inicio, cerrar sesión, segundo ingreso directo.
+  - Decisiones: OTP en vez de enlace (el enlace abre otro navegador y rompe la PWA); en cuentas nuevas Supabase usa la plantilla *Confirm sign up*, por eso hay que poner `{{ .Token }}` en **dos** plantillas (`supabase/templates/magic_link.html`, ya enlazada en `config.toml`). El Inicio en modo Supabase es provisional (`StoreReadyPage`) hasta conectar los repos (8.4–8.6; `getRepositories()` aún lanza para `supabase`). `useActiveStore()` expone `storeId` para 8.4+ y `create_order`.
+  - Pendiente de la persona: crear las tablas en la nube y configurar plantillas/variables → `docs/supabase-nube.md`. El correo integrado de Supabase tiene un límite muy bajo por hora; configurar SMTP propio antes de invitar a más gente.
 
 - [ ] **8.4 Repositorio de catálogo + fotos**
   - Objetivo: `ProductsRepo` en Supabase; subir fotos a Storage (bucket por tienda) con compresión en el cliente (WebP, ≤ 1200 px).

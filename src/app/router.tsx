@@ -1,6 +1,9 @@
 import { createBrowserRouter } from "react-router";
 import { Skeleton } from "../components/ui/Skeleton";
+import { AuthGate, GuestGate } from "../features/auth/components/AuthGate";
+import { StoreReadyPage } from "../features/auth/pages/StoreReadyPage";
 import { DashboardPage } from "../features/dashboard/pages/DashboardPage";
+import { authEnabled } from "../lib/supabase";
 import { AppShell } from "./AppShell";
 
 /** Pantallas con carga diferida: cada ruta baja su código solo al visitarla. */
@@ -22,83 +25,118 @@ function ShellFallback() {
 
 export const router = createBrowserRouter([
   {
-    element: <AppShell />,
+    element: <GuestGate need="none" />,
     HydrateFallback: ShellFallback,
     children: [
-      { index: true, element: <DashboardPage /> },
       {
-        path: "catalogo",
+        path: "acceso",
         ...lazyPage(
-          () => import("../features/catalog/pages/CatalogPage"),
-          "CatalogPage",
+          () => import("../features/auth/pages/LoginPage"),
+          "LoginPage",
         ),
       },
+    ],
+  },
+  {
+    element: <GuestGate need="store" />,
+    HydrateFallback: ShellFallback,
+    children: [
       {
-        path: "catalogo/nuevo",
+        path: "bienvenida",
         ...lazyPage(
-          () => import("../features/catalog/pages/ProductFormPage"),
-          "ProductFormPage",
+          () => import("../features/auth/pages/OnboardingPage"),
+          "OnboardingPage",
         ),
       },
+    ],
+  },
+  {
+    element: <AuthGate />,
+    HydrateFallback: ShellFallback,
+    children: [
       {
-        path: "catalogo/:productId",
-        ...lazyPage(
-          () => import("../features/catalog/pages/ProductDetailPage"),
-          "ProductDetailPage",
-        ),
-      },
-      {
-        path: "catalogo/:productId/editar",
-        ...lazyPage(
-          () => import("../features/catalog/pages/ProductFormPage"),
-          "ProductFormPage",
-        ),
-      },
-      {
-        path: "cotizar",
-        ...lazyPage(
-          () => import("../features/quote/pages/QuotePage"),
-          "QuotePage",
-        ),
-      },
-      {
-        path: "pedidos",
-        ...lazyPage(
-          () => import("../features/orders/pages/OrdersPage"),
-          "OrdersPage",
-        ),
-      },
-      {
-        path: "pedidos/:orderId",
-        ...lazyPage(
-          () => import("../features/orders/pages/OrderDetailPage"),
-          "OrderDetailPage",
-        ),
-      },
-      {
-        path: "clientes",
-        ...lazyPage(
-          () => import("../features/customers/pages/CustomersPage"),
-          "CustomersPage",
-        ),
-      },
-      {
-        path: "clientes/:customerId",
-        ...lazyPage(
-          () => import("../features/customers/pages/CustomerDetailPage"),
-          "CustomerDetailPage",
-        ),
-      },
-      {
-        path: "ajustes",
-        ...lazyPage(
-          () => import("../features/settings/pages/SettingsPage"),
-          "SettingsPage",
-        ),
-      },
-      {
-        path: "dev/ui",
-        ...lazyPage(() => import("../features/dev/UiKitPage"), "UiKitPage"),
+        element: <AppShell />,
+        children: [
+          {
+            index: true,
+            // Hasta conectar las pantallas de datos (8.4–8.6), Supabase muestra un inicio provisional.
+            element: authEnabled ? <StoreReadyPage /> : <DashboardPage />,
+          },
+          {
+            path: "catalogo",
+            ...lazyPage(
+              () => import("../features/catalog/pages/CatalogPage"),
+              "CatalogPage",
+            ),
+          },
+          {
+            path: "catalogo/nuevo",
+            ...lazyPage(
+              () => import("../features/catalog/pages/ProductFormPage"),
+              "ProductFormPage",
+            ),
+          },
+          {
+            path: "catalogo/:productId",
+            ...lazyPage(
+              () => import("../features/catalog/pages/ProductDetailPage"),
+              "ProductDetailPage",
+            ),
+          },
+          {
+            path: "catalogo/:productId/editar",
+            ...lazyPage(
+              () => import("../features/catalog/pages/ProductFormPage"),
+              "ProductFormPage",
+            ),
+          },
+          {
+            path: "cotizar",
+            ...lazyPage(
+              () => import("../features/quote/pages/QuotePage"),
+              "QuotePage",
+            ),
+          },
+          {
+            path: "pedidos",
+            ...lazyPage(
+              () => import("../features/orders/pages/OrdersPage"),
+              "OrdersPage",
+            ),
+          },
+          {
+            path: "pedidos/:orderId",
+            ...lazyPage(
+              () => import("../features/orders/pages/OrderDetailPage"),
+              "OrderDetailPage",
+            ),
+          },
+          {
+            path: "clientes",
+            ...lazyPage(
+              () => import("../features/customers/pages/CustomersPage"),
+              "CustomersPage",
+            ),
+          },
+          {
+            path: "clientes/:customerId",
+            ...lazyPage(
+              () => import("../features/customers/pages/CustomerDetailPage"),
+              "CustomerDetailPage",
+            ),
+          },
+          {
+            path: "ajustes",
+            ...lazyPage(
+              () => import("../features/settings/pages/SettingsPage"),
+              "SettingsPage",
+            ),
+          },
+          {
+            path: "dev/ui",
+            ...lazyPage(() => import("../features/dev/UiKitPage"), "UiKitPage"),
+          },
+        ],
       },
     ],
   },
