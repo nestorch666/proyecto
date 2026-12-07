@@ -244,6 +244,17 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
+# Código OTP de 6 dígitos en el correo (la app lo escribe en pantalla; ver 8.3).
+# En la nube se pega el mismo HTML en Authentication → Emails → "Confirm sign up" y "Magic link".
+[auth.email.template.magic_link]
+subject = "Tu código de acceso"
+content_path = "./supabase/templates/magic_link.html"
+
+# Cuenta nueva: Supabase envía la plantilla de "confirmation" en vez de "magic_link".
+[auth.email.template.confirmation]
+subject = "Tu código de acceso"
+content_path = "./supabase/templates/magic_link.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"

@@ -16,9 +16,11 @@
     "db:stop": "npx --yes supabase@2.122.1 stop",
     "db:reset": "npx --yes supabase@2.122.1 db reset",
     "db:types": "npx --yes supabase@2.122.1 gen types typescript --local > src/data/supabase/types.ts && biome format --write src/data/supabase/types.ts",
-    "db:test": "npx --yes supabase@2.122.1 test db"
+    "db:test": "npx --yes supabase@2.122.1 test db",
+    "db:test:concurrency": "bash supabase/tests/concurrency.sh"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "@tanstack/react-query": "^5.108.4",
     "lucide-react": "^1.87.0",
     "react": "^19.3.1",

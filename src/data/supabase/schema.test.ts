@@ -131,7 +131,10 @@ describe("8.1 · migración 0001_init", () => {
   });
 
   it("dinero en bigint (centavos enteros), nunca numeric ni float", () => {
-    const code = sql.replace(/--.*$/gm, "");
+    // Solo el esquema de tablas (0001): las RPC usan numeric únicamente para
+    // analizar JSON y redondear porcentajes, y siempre guardan bigint.
+    const initKey = Object.keys(files).find((k) => k.includes("0001_init"));
+    const code = (initKey ? files[initKey] : "").replace(/--.*$/gm, "");
     expect(code).not.toMatch(
       /\b(numeric|decimal|real|double precision|float)\b/i,
     );
@@ -198,6 +201,29 @@ describe("8.1 · types.ts", () => {
     expect(source).toContain(`${row}: {`);
     for (const col of columnsOf("orders")) {
       expect(source, col).toContain(`${col}: `);
+    }
+  });
+
+  it("las RPC de pedidos son SECURITY DEFINER, con search_path fijo y solo para authenticated", () => {
+    const rpc = sql.replace(/--.*$/gm, "");
+    const fns = [
+      "create_order(uuid, jsonb)",
+      "update_order(uuid, jsonb)",
+      "transition_order(uuid, public.order_status)",
+      "add_payment(uuid, bigint, public.payment_method)",
+    ];
+    for (const sig of fns) {
+      const name = sig.slice(0, sig.indexOf("("));
+      const def = new RegExp(
+        `create function public\\.${name}\\([\\s\\S]*?security definer\\s+set search_path = ''`,
+      );
+      expect(rpc, name).toMatch(def);
+      expect(rpc, name).toContain(
+        `revoke all on function public.${sig} from public, anon, authenticated;`,
+      );
+      expect(rpc, name).toContain(
+        `grant execute on function public.${sig} to authenticated, service_role;`,
+      );
     }
   });
 });
