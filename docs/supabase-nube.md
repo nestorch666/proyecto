@@ -5,7 +5,7 @@ Guía de la tarea 8.3. Solo hace falta hacerla una vez por proyecto.
 ## 1. Crear las tablas (SQL Editor)
 
 En Supabase: **SQL Editor → New query**. Pega y ejecuta (**Run**) **uno por uno y en este orden**
-el contenido de estos archivos de `supabase/migrations/`:
+el contenido de estos archivos (si ya corriste 0001–0004, solo falta el 5) de `supabase/migrations/`:
 
 | # | Archivo | Qué hace |
 |---|---|---|
@@ -13,6 +13,7 @@ el contenido de estos archivos de `supabase/migrations/`:
 | 2 | `0002_rls.sql` | Seguridad: cada tienda solo ve lo suyo |
 | 3 | `0003_rpc.sql` | Funciones atómicas (apartar, entregar, abonar, correlativo) |
 | 4 | `0004_onboarding.sql` | `create_store`: alta de tienda en el primer ingreso |
+| 5 | `0005_storage.sql` | Fotos de prendas: bucket público `product-photos` y permisos por tienda (8.4) |
 
 **No pegues** `supabase/seed.sql` (es solo para desarrollo local y está vacío) ni nada de
 `supabase/tests/` (son pruebas para la base local). Cada archivo debe terminar con

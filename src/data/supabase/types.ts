@@ -449,6 +449,10 @@ export type Database = {
         };
         Returns: string;
       };
+      can_write_store_photo: {
+        Args: { p_object_name: string };
+        Returns: boolean;
+      };
       create_order: {
         Args: { p_input: Json; p_store_id: string };
         Returns: string;

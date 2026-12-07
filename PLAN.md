@@ -201,10 +201,13 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Decisiones: OTP en vez de enlace (el enlace abre otro navegador y rompe la PWA); en cuentas nuevas Supabase usa la plantilla *Confirm sign up*, por eso hay que poner `{{ .Token }}` en **dos** plantillas (`supabase/templates/magic_link.html`, ya enlazada en `config.toml`). El Inicio en modo Supabase es provisional (`StoreReadyPage`) hasta conectar los repos (8.4–8.6; `getRepositories()` aún lanza para `supabase`). `useActiveStore()` expone `storeId` para 8.4+ y `create_order`.
   - Pendiente de la persona: crear las tablas en la nube y configurar plantillas/variables → `docs/supabase-nube.md`. El correo integrado de Supabase tiene un límite muy bajo por hora; configurar SMTP propio antes de invitar a más gente.
 
-- [ ] **8.4 Repositorio de catálogo + fotos**
-  - Objetivo: `ProductsRepo` en Supabase; subir fotos a Storage (bucket por tienda) con compresión en el cliente (WebP, ≤ 1200 px).
-  - Archivos: `src/data/supabase/productsRepo.ts`, `src/lib/image.ts`.
-  - Listo: con `VITE_DATA_SOURCE=supabase` las pantallas de catálogo funcionan sin cambios en `features/catalog/pages`.
+- [x] **8.4 Repositorio de catálogo + fotos**
+  - Objetivo: `ProductsRepo` en Supabase; subir fotos a Storage con compresión en el cliente (WebP, ≤ 1200 px).
+  - Hecho: `src/data/supabase/` → `productsRepo.ts` (list/get con variantes embebidas, `save` = insert/update sin `upsert` porque las columnas protegidas de 0002 lo impiden, `updateStock`), `settingsRepo.ts` (incluido aquí porque el catálogo formatea dinero con los ajustes), `mappers.ts` (fila ↔ dominio con zod), `context.ts` (`getActiveStoreId`, cacheado por sesión), `photos.ts`; `src/lib/image.ts` (`fitWithin` + `compressPhoto`, respeta EXIF); `data/index.ts` conecta products y settings en modo `supabase` (customers/orders/metrics fallan con mensaje claro hasta 8.5–8.7). `0005_storage.sql`: bucket público `product-photos` (1 MiB, solo webp/jpeg/png), carpeta = id de tienda, solo miembros escriben (`can_write_store_photo`), + `storage.test.sql` (13 aserciones; `db:test` = 150).
+  - **`features/catalog/pages` sin cambios**: el formulario sigue entregando la URL local (`blob:`) de la foto y el repo la detecta, comprime y sube al guardar; al reemplazarla borra la anterior.
+  - Decisiones: bucket **público** (la foto se manda por WhatsApp; nombres con UUID aleatorio, no listables sin sesión); en `photo_url` se guarda la URL pública completa; guardar producto + variantes son pasos sueltos (no una RPC): si algo falla a medias, reintentar converge porque los ids son los mismos.
+  - Verificado con Supabase local real (Auth + Storage + navegador 390×844): alta de prenda con foto 3000×2000 PNG (3016 KB → 1200×800 WebP 164 KB), URL pública abre sin sesión, precio exacto en centavos tras recargar, edición con foto vertical (1000×1500 → 800×1200) que borra la anterior, ajuste de stock y de ajustes de tienda persistentes.
+  - Pendiente de la persona: ejecutar `0005_storage.sql` en el SQL Editor de la nube (ver `docs/supabase-nube.md`).
 
 - [ ] **8.5 Repositorio de clientes**
   - Archivos: `src/data/supabase/customersRepo.ts`.
@@ -217,7 +220,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 
 - [ ] **8.7 Métricas en BD**
   - Objetivo: RPC `dashboard_metrics(store_id, tz)` que replique `features/dashboard/logic.ts`.
-  - Archivos: `supabase/migrations/0004_metrics.sql`, `src/data/supabase/metricsRepo.ts`.
+  - Archivos: `supabase/migrations/0006_metrics.sql`, `src/data/supabase/metricsRepo.ts`.
   - Listo: mismos números que el cálculo en cliente para un dataset de prueba; zona horaria de la tienda respetada.
 
 - [ ] **8.8 Importación inicial**
@@ -232,6 +235,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 ---
 
 ## Pendientes / ideas (fuera de alcance actual)
+- Modo Supabase: la sección "Reiniciar demo" de Ajustes sigue visible (falla con aviso); ocultarla cuando se retoque esa pantalla.
 - Más monedas en Ajustes (hoy solo NIO y USD; añadir en `CURRENCY_OPTIONS`).
 - UX (hallazgos 7.2): cotizar y enviar a un cliente existente con 2 prendas toma exactamente 8 toques (meta ≤ 8, sin margen). Idea: tras elegir una prenda, mantener abierto el buscador o ofrecer "Agregar otra" para ahorrar un toque.
 - UX (hallazgos 7.2): `Escape` en escritorio cierra a la vez las hojas anidadas (ej. talla sobre consulta); cerrar solo la de arriba.
