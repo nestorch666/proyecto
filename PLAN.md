@@ -171,10 +171,17 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 
 ## ETAPA 2 — MVP con Supabase
 
-- [ ] **8.1 Proyecto Supabase y esquema**
+- [x] **8.1 Proyecto Supabase y esquema** (migración validada en PostgreSQL 16; `db reset` con Docker queda en 8.1b)
   - Objetivo: Supabase CLI, migración inicial: `stores`, `store_members`, `products`, `variants`, `customers`, `orders`, `order_items`, `payments`, `settings`; enums de estado; `store_id` en todas las tablas; índices (teléfono, estado, fechas); `updated_at` por trigger.
   - Archivos: `supabase/config.toml`, `supabase/migrations/0001_init.sql`, `src/data/supabase/types.ts` (generado).
   - Listo: `supabase db reset` aplica sin errores en local; tipos generados compilan.
+  - Hecho: `supabase/config.toml` (project_id `crm-tienda`), `0001_init.sql` (9 tablas, 4 enums, `store_id` + FKs compuestas `(store_id, id)`, índices, trigger `updated_at`, RLS activada **sin políticas** hasta 8.2), `seed.sql` vacío, `src/data/supabase/types.ts` (formato `supabase gen types`, generado con `scripts/gen-db-types.py`), scripts `db:*`, `.env.example` y un test (`schema.test.ts`) que falla si SQL/tipos se desalinean de `domain/schemas.ts`. Aplicada y probada (restricciones, aislamiento entre tiendas, cascadas, trigger) en PostgreSQL 16 con un `auth.users` de prueba.
+  - Decisiones: dinero en `bigint` (centavos); `stores.last_order_number` es el contador del correlativo (lo incrementa la RPC de 8.2; el cliente formatea `#0042`); `stores.timezone` (default `America/Managua`) para 8.7; `settings` 1:1 con `StoreSettings` (el nombre vive en `settings.store_name`); `store_members.role` (`owner`/`seller`) ya previsto; borrar un cliente deja el pedido sin cliente; una variante vendida no se puede borrar. `@supabase/supabase-js` **no** se instala aún (primer uso en 8.3/8.4); la CLI se usa con `npx supabase@2.122.1` (sin dependencia nueva: su postinstall descarga un binario y no queremos eso en el build de Vercel).
+
+- [ ] **8.1b Verificar `supabase db reset` en local (Docker)**
+  - Objetivo: correr `npm run db:reset` con Docker y confirmar que `0001_init.sql` aplica en la imagen real de Supabase (con su `auth` real); si `supabase gen types --local` difiere de `types.ts`, quedarse con la salida de la CLI.
+  - Requisito: máquina con Docker y acceso a los registros de imágenes (`ghcr.io`, `docker.io`), p. ej. el equipo de la persona dueña del repo; o un proyecto Supabase en la nube (`supabase db push`).
+  - Listo: `npm run db:reset` termina sin errores y `npm run db:types` no deja cambios en git.
 
 - [ ] **8.2 Seguridad (RLS) y funciones atómicas**
   - Objetivo: RLS por membresía de tienda; RPC `transition_order(order_id, to_status)` y `add_payment(...)` con bloqueo de filas y reglas de stock idénticas al mock; secuencia de número de pedido por tienda.

@@ -1,0 +1,3 @@
+-- Datos de arranque para 'supabase db reset' (solo desarrollo local).
+-- Vacío a propósito: las tiendas se crean desde el onboarding (8.3) y el catálogo
+-- se importa desde CSV (8.8). El seed de demo vive en src/data/mock/seed.ts.

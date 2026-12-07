@@ -11,7 +11,11 @@
     "lint": "biome check",
     "format": "biome format --write",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "db:start": "npx --yes supabase@2.122.1 start",
+    "db:stop": "npx --yes supabase@2.122.1 stop",
+    "db:reset": "npx --yes supabase@2.122.1 db reset",
+    "db:types": "npx --yes supabase@2.122.1 gen types typescript --local > src/data/supabase/types.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",
