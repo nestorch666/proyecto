@@ -441,8 +441,31 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      add_payment: {
+        Args: {
+          p_amount: number;
+          p_method: Database["public"]["Enums"]["payment_method"];
+          p_order_id: string;
+        };
+        Returns: string;
+      };
+      create_order: {
+        Args: { p_input: Json; p_store_id: string };
+        Returns: string;
+      };
       is_store_member: { Args: { p_store_id: string }; Returns: boolean };
       is_store_owner: { Args: { p_store_id: string }; Returns: boolean };
+      transition_order: {
+        Args: {
+          p_order_id: string;
+          p_to: Database["public"]["Enums"]["order_status"];
+        };
+        Returns: string;
+      };
+      update_order: {
+        Args: { p_input: Json; p_order_id: string };
+        Returns: string;
+      };
     };
     Enums: {
       member_role: "owner" | "seller";
