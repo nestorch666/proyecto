@@ -8,8 +8,9 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      // El service worker se actualiza solo: la demo nunca queda en una versión vieja.
-      registerType: "autoUpdate",
+      // Producción: la versión nueva se ofrece con un aviso (`UpdatePrompt`) para no
+      // recargar la app en medio de una cotización.
+      registerType: "prompt",
       includeAssets: ["icons/icon.svg", "icons/apple-touch-icon.png"],
       manifest: {
         name: "CRM Tienda",
