@@ -55,6 +55,41 @@ function calendarDays(iso: string, now: Date): number {
   return Math.round((startOfDay(new Date(iso)) - startOfDay(now)) / DAY);
 }
 
+/** Orden de "tallas más consultadas": más veces primero; empate por talla (A–Z, números en orden). */
+export function rankSizes(
+  counts: readonly SizeCount[],
+  limit = TOP_SIZES_LIMIT,
+): SizeCount[] {
+  return [...counts]
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        a.size.localeCompare(b.size, "es", { numeric: true }),
+    )
+    .slice(0, limit);
+}
+
+/** Apartados por vencer: el más urgente (o ya vencido) primero; empate por número. */
+export function sortDueSoon(items: readonly DueSoonOrder[]): DueSoonOrder[] {
+  return [...items].sort(
+    (a, b) => a.days - b.days || a.number.localeCompare(b.number),
+  );
+}
+
+/** Stock bajo: las más escasas primero; empate por nombre, talla, color y id (orden estable). */
+export function sortLowStock(
+  items: readonly LowStockVariant[],
+): LowStockVariant[] {
+  return [...items].sort(
+    (a, b) =>
+      a.stock - b.stock ||
+      a.productName.localeCompare(b.productName, "es") ||
+      a.size.localeCompare(b.size, "es", { numeric: true }) ||
+      a.color.localeCompare(b.color, "es") ||
+      a.variantId.localeCompare(b.variantId),
+  );
+}
+
 export function topSizes(
   orders: readonly Order[],
   sinceDays: number,
@@ -72,14 +107,10 @@ export function topSizes(
       );
     }
   }
-  return [...counts]
-    .map(([size, count]) => ({ size, count }))
-    .sort(
-      (a, b) =>
-        b.count - a.count ||
-        a.size.localeCompare(b.size, "es", { numeric: true }),
-    )
-    .slice(0, limit);
+  return rankSizes(
+    [...counts].map(([size, count]) => ({ size, count })),
+    limit,
+  );
 }
 
 export function computeDashboard(input: {
@@ -110,7 +141,6 @@ export function computeDashboard(input: {
       balance: Math.max(0, o.total - o.paidAmount),
     });
   }
-  dueSoon.sort((a, b) => a.days - b.days || a.number.localeCompare(b.number));
 
   const productById = new Map(products.map((p) => [p.id, p]));
   const lowStock: LowStockVariant[] = [];
@@ -126,12 +156,6 @@ export function computeDashboard(input: {
       stock: v.stock,
     });
   }
-  lowStock.sort(
-    (a, b) =>
-      a.stock - b.stock ||
-      a.productName.localeCompare(b.productName, "es") ||
-      a.size.localeCompare(b.size, "es", { numeric: true }),
-  );
 
   return {
     salesToday: {
@@ -144,11 +168,11 @@ export function computeDashboard(input: {
       0,
     ),
     reservedCount: reserved.length,
-    dueSoon,
+    dueSoon: sortDueSoon(dueSoon),
     topSizes: {
       today: topSizes(orders, 1, now),
       week: topSizes(orders, WEEK_DAYS, now),
     },
-    lowStock,
+    lowStock: sortLowStock(lowStock),
   };
 }

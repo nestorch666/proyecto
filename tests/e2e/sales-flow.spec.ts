@@ -171,3 +171,57 @@ test("crear un cliente desde Clientes: aparece en la lista y avisa del teléfono
   await expect(page).toHaveURL(/\/clientes\/.+/);
   await expect(page.getByRole("heading", { name: "Zoe Nueva" })).toBeVisible();
 });
+
+test("importar clientes y catálogo desde CSV: vista previa, omite repetidas y aparecen en las listas", async ({
+  page,
+}) => {
+  await page.goto("/ajustes");
+  await page.getByRole("button", { name: "Importar clientes" }).click();
+  const csv = [
+    "nombre;telefono",
+    "Importada Uno;8700 2001",
+    "Importada Dos;8700 2002",
+    "Repetida;8700 2001",
+    "Sin teléfono;",
+  ].join("\n");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "c.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(csv),
+  });
+  await expect(page.getByTestId("import-preview").locator("dd")).toHaveText([
+    "2",
+    "1",
+    "1",
+  ]);
+  await expect(page.getByText("Fila 5: Falta el teléfono.")).toBeVisible();
+  await page.getByRole("button", { name: "Importar 2 filas" }).click();
+  await expect(page.getByRole("status")).toContainText("Se crearon 2 clientes");
+  await page.getByRole("button", { name: "Listo" }).click();
+
+  await page.getByRole("button", { name: "Importar catálogo" }).click();
+  const catalog = [
+    "producto;categoria;precio;talla;color;stock",
+    "Blusa Importada;Blusas;120,50;M;Rosa;4",
+    "Blusa Importada;Blusas;120,50;L;Rosa;2",
+  ].join("\n");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "p.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(catalog),
+  });
+  await page.getByRole("button", { name: "Importar 2 filas" }).click();
+  await expect(page.getByRole("status")).toContainText(
+    "Se crearon 1 productos y 2 variantes",
+  );
+  await page.getByRole("button", { name: "Listo" }).click();
+
+  await page.goto("/clientes");
+  await expect(
+    page.locator("ul a", { hasText: "Importada Dos" }),
+  ).toBeVisible();
+  await page.goto("/catalogo");
+  await expect(
+    page.locator('a[href^="/catalogo/"]', { hasText: "Blusa Importada" }),
+  ).toBeVisible();
+});
