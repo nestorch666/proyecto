@@ -241,9 +241,15 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Pruebas: `import.test.sql` (pgTAP, 21 aserciones: permisos, tienda ajena, atomicidad, reintento, FK entre tiendas; validadas con 4 mutantes), pruebas del mock (atomicidad), e2e. En el navegador 390×844 (mock y Supabase local) con 100 variantes + 5 filas malas/repetidas y 200 clientes + 2: importación en < 1 s, BD con 20 productos, 100 variantes, 200 clientes y 0 teléfonos duplicados; reimportar el mismo archivo deja 0 filas por importar.
   - Nota: para la nube hay que pegar `0007_import.sql` en el SQL Editor de Supabase.
 
-- [ ] **8.9 Producción**
-  - Objetivo: variables en Vercel, dominio, Sentry (opcional), backups de Supabase activados, `.env.example` actualizado, smoke E2E contra staging.
-  - Listo: tienda piloto usando la app en producción; checklist de soporte documentado en `docs/operacion.md`.
+- [x] **8.9a Producción: preparación en el repo**
+  - Objetivo: dejar el repo listo para desplegar y operar (decisiones: directo a producción con el proyecto de Supabase ya creado, sin staging aparte; sin Sentry por ahora; dominio `*.vercel.app`).
+  - Hecho: `docs/operacion.md` (mapa del sistema, despliegue, variables por entorno, copias de seguridad con `pg_dump` y restauración, rollback, checklist de soporte por síntoma, operaciones SQL comunes, checklist de salida y registro de incidencias). `vercel.json`: se quita `build.env` (el modo lo decide Vercel: Production = `supabase`, Preview = demo) y se agregan cabeceras de seguridad (CSP restrictiva con `https://*.supabase.co`, nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy, HSTS). `.env.example` documentado (incluye variables de las pruebas de humo). Pantalla de error global (`ErrorScreen`, `ErrorBoundary` de rutas y de la raíz; detecta "archivos viejos tras desplegar" y ofrece Recargar; 404 amable) con tests de `describeError`. PWA con `registerType: "prompt"` y aviso "Hay una versión nueva" (`UpdatePrompt`, revisa cada hora). `npm run test:smoke` (`playwright.smoke.config.ts`, `tests/smoke/`): contra una URL desplegada revisa acceso, rutas protegidas, manifest/SW, cabeceras y que Supabase sin sesión no entregue datos ni funciones; contra Supabase local suma el flujo completo con registro por código.
+  - Verificado: app construida en modo Supabase y servida con las cabeceras reales de `vercel.json` (con el host local en la CSP): importación, catálogo, clientes e Inicio sin una sola violación de CSP; service worker registrado bajo la CSP; 404 con sesión, chunk inexistente → "Hay una versión nueva" + Recargar, y aviso de actualización de la PWA (aparece solo con la página ya controlada por el SW, se descarta y el botón mide ≥ 44 px); pruebas de humo en verde contra Supabase local.
+  - Nota: las cabeceras de Vercel no se pueden probar desde aquí; la prueba de humo con `SMOKE_URL` las comprueba tras el primer despliegue.
+
+- [ ] **8.9b Producción: despliegue y tienda piloto** (la hace una persona; sigue `docs/operacion.md` §3 y §9)
+  - Objetivo: migraciones 0006 y 0007 en la nube, variables de Production en Vercel, pruebas de humo contra la URL real, copias de seguridad activas y una tienda piloto usando la app (= tarea 7.4).
+  - Listo: tienda piloto usando la app en producción una semana; incidencias anotadas en `docs/operacion.md`.
 
 ---
 

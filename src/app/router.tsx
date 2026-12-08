@@ -3,6 +3,7 @@ import { Skeleton } from "../components/ui/Skeleton";
 import { AuthGate, GuestGate } from "../features/auth/components/AuthGate";
 import { DashboardPage } from "../features/dashboard/pages/DashboardPage";
 import { AppShell } from "./AppShell";
+import { RouteErrorScreen } from "./ErrorScreen";
 
 /** Pantallas con carga diferida: cada ruta baja su código solo al visitarla. */
 const lazyPage = (
@@ -25,6 +26,7 @@ export const router = createBrowserRouter([
   {
     element: <GuestGate need="none" />,
     HydrateFallback: ShellFallback,
+    ErrorBoundary: RouteErrorScreen,
     children: [
       {
         path: "acceso",
@@ -38,6 +40,7 @@ export const router = createBrowserRouter([
   {
     element: <GuestGate need="store" />,
     HydrateFallback: ShellFallback,
+    ErrorBoundary: RouteErrorScreen,
     children: [
       {
         path: "bienvenida",
@@ -51,6 +54,7 @@ export const router = createBrowserRouter([
   {
     element: <AuthGate />,
     HydrateFallback: ShellFallback,
+    ErrorBoundary: RouteErrorScreen,
     children: [
       {
         element: <AppShell />,
