@@ -16,6 +16,7 @@ import {
   MAX_RESERVATION_DAYS,
   MIN_RESERVATION_DAYS,
 } from "../../../domain/settings";
+import { CsvImport, type ImportKind } from "../components/CsvImport";
 import { useResetDemoData, useSettings, useUpdateSettings } from "../hooks";
 import {
   centsToInput,
@@ -87,6 +88,7 @@ function SettingsFormView({
   const [form, setForm] = useState<SettingsForm>(() => toForm(initial));
   const [errors, setErrors] = useState<SettingsErrors>({});
   const [confirmReset, setConfirmReset] = useState(false);
+  const [importKind, setImportKind] = useState<ImportKind | null>(null);
   const templateRef = useRef<HTMLTextAreaElement>(null);
 
   const set = <K extends keyof SettingsForm>(
@@ -272,6 +274,24 @@ function SettingsFormView({
         </p>
       </Section>
 
+      <Section title="Importar desde CSV">
+        <p className="text-sm text-neutral-600">
+          Carga tu catálogo y tus clientes desde una hoja de cálculo. Las filas
+          repetidas se omiten.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setImportKind("catalog")}>
+            Importar catálogo
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => setImportKind("customers")}
+          >
+            Importar clientes
+          </Button>
+        </div>
+      </Section>
+
       <Section title="Datos de demo">
         <p className="text-sm text-neutral-600">
           Los cambios se guardan en este dispositivo. Reiniciar borra todo lo
@@ -291,6 +311,15 @@ function SettingsFormView({
           {update.isPending ? "Guardando…" : "Guardar cambios"}
         </Button>
       </div>
+
+      {importKind && (
+        <CsvImport
+          key={importKind}
+          kind={importKind}
+          open
+          onClose={() => setImportKind(null)}
+        />
+      )}
 
       <BottomSheet
         open={confirmReset}

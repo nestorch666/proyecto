@@ -470,6 +470,14 @@ export type Database = {
         Args: { p_store_id: string; p_tz?: string };
         Returns: Json;
       };
+      import_catalog: {
+        Args: { p_products: Json; p_store_id: string; p_variants: Json };
+        Returns: Json;
+      };
+      import_customers: {
+        Args: { p_rows: Json; p_store_id: string };
+        Returns: Json;
+      };
       is_store_member: { Args: { p_store_id: string }; Returns: boolean };
       is_store_owner: { Args: { p_store_id: string }; Returns: boolean };
       transition_order: {

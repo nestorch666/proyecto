@@ -232,10 +232,14 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Verificado con Supabase local en 390×844 (dispositivo en `Pacific/Kiritimati`): Ventas de hoy C$100.00 · 1 venta, En apartados C$180.00 · 1 pedido, Por cobrar C$80.00, tallas M 3 / L 1, stock bajo (Falda agotada, Camisa queda 1), sin errores de JS.
   - Nota: para la nube hay que pegar `0006_metrics.sql` en el SQL Editor de Supabase.
 
-- [ ] **8.8 Importación inicial**
+- [x] **8.8 Importación inicial**
   - Objetivo: importar catálogo y clientes desde CSV (plantilla descargable) con vista previa y errores por fila.
   - Archivos: `src/features/settings/components/CsvImport.tsx`, `logic.ts` + test.
   - Listo: CSV de 100 variantes y 200 clientes se importa en < 10 s sin duplicados.
+  - Hecho: lógica pura en `features/settings/logic.ts` (`parseCsv`: `,` `;` tab, comillas, saltos de línea en campos, BOM, y `decodeCsvBytes` con respaldo Windows-1252; `parseCsvMoney` a centavos enteros; `planCatalogImport` y `planCustomersImport` con Zod, mensajes en español con número de fila de la hoja, agrupación de variantes por producto, teléfono E.164 con `lib/phone.ts` y duplicados dentro del archivo y contra lo existente) con 49 tests. `CsvImport.tsx` en un BottomSheet desde Ajustes ("Importar desde CSV"): plantillas descargables (`;`, con BOM), vista previa con Listas / Con error / Repetidas, lista de filas y botón fijo "Importar N filas". Contrato nuevo: `ProductsRepo.importCatalog(plan)` y `CustomersRepo.importMany(customers)` (mock y Supabase); hooks `useImportCatalog` / `useImportCustomers`.
+  - Reglas acordadas: el archivo se escribe **todo o nada** (una transacción: `0007_import.sql` → `import_catalog` e `import_customers`, `security invoker`, exigen ser miembro, máx. 2000 filas, `on conflict do nothing` ⇒ reintento sin duplicar); los duplicados se omiten y se informan (cliente: mismo teléfono; catálogo: producto + talla + color, sin acentos ni mayúsculas; si el producto ya existe solo se agregan las variantes nuevas y no se tocan sus precios ni el stock existente). Las filas con error de formato también se omiten y se listan antes de confirmar. Sin fotos.
+  - Pruebas: `import.test.sql` (pgTAP, 21 aserciones: permisos, tienda ajena, atomicidad, reintento, FK entre tiendas; validadas con 4 mutantes), pruebas del mock (atomicidad), e2e. En el navegador 390×844 (mock y Supabase local) con 100 variantes + 5 filas malas/repetidas y 200 clientes + 2: importación en < 1 s, BD con 20 productos, 100 variantes, 200 clientes y 0 teléfonos duplicados; reimportar el mismo archivo deja 0 filas por importar.
+  - Nota: para la nube hay que pegar `0007_import.sql` en el SQL Editor de Supabase.
 
 - [ ] **8.9 Producción**
   - Objetivo: variables en Vercel, dominio, Sentry (opcional), backups de Supabase activados, `.env.example` actualizado, smoke E2E contra staging.

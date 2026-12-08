@@ -44,6 +44,9 @@ export type CreateOrderInput = {
 
 export type PaymentInput = { amount: number; method: PaymentMethod };
 
+export type ImportCatalogResult = { products: number; variants: number };
+export type ImportCustomersResult = { created: number };
+
 export type Counts = { products: number; customers: number; orders: number };
 
 export interface ProductsRepo {
@@ -53,6 +56,16 @@ export interface ProductsRepo {
   /** Alta o edición (upsert por id) de producto y variantes. */
   save(input: ProductWithVariants): Promise<ProductWithVariants>;
   updateStock(variantId: string, stock: number): Promise<Variant>;
+  /**
+   * Importación masiva (CSV): crea los productos y variantes del plan en UNA operación
+   * atómica (todo o nada). Las variantes ya existentes (mismo id o talla+color en el
+   * producto) se omiten, así que repetir la llamada no duplica. El plan ya viene sin
+   * duplicados (`planCatalogImport`).
+   */
+  importCatalog(plan: {
+    products: Product[];
+    variants: Variant[];
+  }): Promise<ImportCatalogResult>;
 }
 
 export interface CustomersRepo {
@@ -62,6 +75,11 @@ export interface CustomersRepo {
   findByPhone(phone: string): Promise<Customer | null>;
   /** Normaliza el teléfono; lanza `DuplicatePhoneError` si ya existe. */
   save(input: CustomerInput): Promise<Customer>;
+  /**
+   * Importación masiva (CSV) en una sola operación atómica. Los teléfonos ya registrados
+   * se omiten (no se pisan clientes); devuelve cuántos se crearon.
+   */
+  importMany(customers: Customer[]): Promise<ImportCustomersResult>;
 }
 
 export interface OrdersRepo {

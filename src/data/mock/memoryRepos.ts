@@ -173,6 +173,38 @@ export function createMemoryRepos(
         upsert(state.variants, next);
         return next;
       }),
+    importCatalog: (plan) =>
+      write(() => {
+        // Se valida todo antes de tocar el estado: todo o nada.
+        const newProducts = plan.products.map((p) => ProductSchema.parse(p));
+        const newVariants = plan.variants.map((v) => VariantSchema.parse(v));
+        const productIds = new Set([
+          ...state.products.map((p) => p.id),
+          ...newProducts.map((p) => p.id),
+        ]);
+        for (const v of newVariants) {
+          if (!productIds.has(v.productId)) {
+            throw new NotFoundError("Producto", v.productId);
+          }
+        }
+        const ids = new Set(state.products.map((p) => p.id));
+        const created = newProducts.filter((p) => !ids.has(p.id));
+        const taken = new Set(state.variants.map((v) => v.id));
+        const pairs = new Set(
+          state.variants.map((v) => `${v.productId}|${v.size}|${v.color}`),
+        );
+        const addedVariants: Variant[] = [];
+        for (const v of newVariants) {
+          const pair = `${v.productId}|${v.size}|${v.color}`;
+          if (taken.has(v.id) || pairs.has(pair)) continue;
+          taken.add(v.id);
+          pairs.add(pair);
+          addedVariants.push(v);
+        }
+        state.products.push(...created);
+        state.variants.push(...addedVariants);
+        return { products: created.length, variants: addedVariants.length };
+      }),
   };
 
   // --------------------------------------------------------------- Clientes
@@ -206,6 +238,20 @@ export function createMemoryRepos(
         });
         upsert(state.customers, customer);
         return customer;
+      }),
+    importMany: (list) =>
+      write(() => {
+        const parsed = list.map((c) => CustomerSchema.parse(c));
+        const phones = new Set(state.customers.map((c) => c.phone));
+        const ids = new Set(state.customers.map((c) => c.id));
+        const created: Customer[] = [];
+        for (const c of parsed) {
+          if (phones.has(c.phone) || ids.has(c.id)) continue;
+          phones.add(c.phone);
+          created.push(c);
+        }
+        state.customers.push(...created);
+        return { created: created.length };
       }),
   };
 

@@ -481,3 +481,92 @@ describe("persistencia y reset", () => {
     expect(createSeed(NOW).customers).toHaveLength(12);
   });
 });
+
+describe("8.8 · importación masiva", () => {
+  const product = (id: string) => ({
+    id,
+    name: `Prod ${id}`,
+    category: "Cat",
+    price: 1000,
+    active: true,
+    createdAt: NOW.toISOString(),
+  });
+  const variant = (id: string, productId: string, size = "M") => ({
+    id,
+    productId,
+    size,
+    color: "Azul",
+    stock: 2,
+  });
+
+  it("importCatalog crea productos y variantes y repetirlo no duplica", async () => {
+    const repos = make();
+    const before = (await repos.products.list()).length;
+    const plan = {
+      products: [product("imp_p1")],
+      variants: [variant("imp_v1", "imp_p1"), variant("imp_v2", "imp_p1", "L")],
+    };
+    expect(await repos.products.importCatalog(plan)).toEqual({
+      products: 1,
+      variants: 2,
+    });
+    expect(await repos.products.importCatalog(plan)).toEqual({
+      products: 0,
+      variants: 0,
+    });
+    const after = await repos.products.list();
+    expect(after).toHaveLength(before + 1);
+    expect(after.find((p) => p.product.id === "imp_p1")?.variants).toHaveLength(
+      2,
+    );
+  });
+
+  it("es atómico: una fila inválida o una variante huérfana no deja nada a medias", async () => {
+    const repos = make();
+    const before = await repos.products.list();
+    await expect(
+      repos.products.importCatalog({
+        products: [product("a1")],
+        variants: [
+          variant("va1", "a1"),
+          { ...variant("va2", "a1", "L"), stock: -1 },
+        ],
+      }),
+    ).rejects.toThrow();
+    await expect(
+      repos.products.importCatalog({
+        products: [product("a2")],
+        variants: [variant("vb1", "no-existe")],
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(await repos.products.list()).toEqual(before);
+  });
+
+  it("importMany omite teléfonos ya registrados y es atómico", async () => {
+    const repos = make();
+    const [first] = await repos.customers.list();
+    if (!first) throw new Error("sin semilla");
+    const c = (id: string, phone: string) => ({
+      id,
+      name: id,
+      phone,
+      tags: [],
+      createdAt: NOW.toISOString(),
+    });
+    const before = (await repos.customers.list()).length;
+    const r = await repos.customers.importMany([
+      c("n1", "+50570000001"),
+      c("n2", first.phone),
+      c("n3", "+50570000001"),
+    ]);
+    expect(r).toEqual({ created: 1 });
+    expect(await repos.customers.list()).toHaveLength(before + 1);
+    await expect(
+      repos.customers.importMany([
+        c("n4", "+50570000004"),
+        c("n5", "no-es-telefono"),
+      ]),
+    ).rejects.toThrow();
+    expect(await repos.customers.list()).toHaveLength(before + 1);
+  });
+});

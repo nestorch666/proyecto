@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { type Customer, CustomerSchema } from "../../domain/schemas";
 import { normalizePhone } from "../../lib/phone";
 import { getSupabase } from "../../lib/supabase";
@@ -9,6 +10,9 @@ import {
 } from "../repositories";
 import { getActiveStoreId } from "./context";
 import { customerFromRow, customerToInsert, customerToUpdate } from "./mappers";
+import type { Json } from "./types";
+
+const ImportResultSchema = z.object({ created: z.number().int().min(0) });
 
 /** Código de Postgres para "violación de restricción única". */
 const UNIQUE_VIOLATION = "23505";
@@ -113,6 +117,25 @@ export function createSupabaseCustomersRepo(): CustomersRepo {
         throw result.error;
       }
       return customerFromRow(result.data);
+    },
+
+    /** Una sola RPC (una transacción); los teléfonos ya registrados se omiten. */
+    async importMany(list) {
+      const storeId = await getActiveStoreId();
+      const customers = list.map((c) => CustomerSchema.parse(c));
+      const { data, error } = await getSupabase().rpc("import_customers", {
+        p_store_id: storeId,
+        p_rows: customers.map((c) => ({
+          id: c.id,
+          name: c.name,
+          phone: c.phone,
+          usualSize: c.usualSize ?? null,
+          tags: c.tags,
+          notes: c.notes ?? null,
+        })) as Json,
+      });
+      if (error) throw error;
+      return ImportResultSchema.parse(data);
     },
   };
 }

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { ProductSchema, VariantSchema } from "../../domain/schemas";
 import { getSupabase } from "../../lib/supabase";
 import {
@@ -15,7 +16,12 @@ import {
   variantToUpdate,
 } from "./mappers";
 import { deleteProductPhoto, isLocalPhoto, uploadProductPhoto } from "./photos";
-import type { Tables } from "./types";
+import type { Json, Tables } from "./types";
+
+const ImportResultSchema = z.object({
+  products: z.number().int().min(0),
+  variants: z.number().int().min(0),
+});
 
 type ProductRow = Tables<"products"> & { variants: Tables<"variants">[] };
 
@@ -126,6 +132,34 @@ export function createSupabaseProductsRepo(): ProductsRepo {
       if (error) throw error;
       if (!data) throw new NotFoundError("Variante", variantId);
       return variantFromRow(data);
+    },
+
+    /** Una sola RPC (una transacción): si algo falla no entra nada. */
+    async importCatalog(plan) {
+      const storeId = await getActiveStoreId();
+      const products = plan.products.map((p) => ProductSchema.parse(p));
+      const variants = plan.variants.map((v) => VariantSchema.parse(v));
+      const { data, error } = await getSupabase().rpc("import_catalog", {
+        p_store_id: storeId,
+        p_products: products.map((p) => ({
+          id: p.id,
+          name: p.name,
+          category: p.category,
+          price: p.price,
+          wholesalePrice: p.wholesalePrice ?? null,
+          active: p.active,
+        })) as Json,
+        p_variants: variants.map((v) => ({
+          id: v.id,
+          productId: v.productId,
+          size: v.size,
+          color: v.color,
+          stock: v.stock,
+          priceOverride: v.priceOverride ?? null,
+        })) as Json,
+      });
+      if (error) throw error;
+      return ImportResultSchema.parse(data);
     },
   };
 }
