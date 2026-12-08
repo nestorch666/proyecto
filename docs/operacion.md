@@ -57,7 +57,7 @@ Sentry: **no** instalado (decisión: se evalúa cuando haya tiendas operando).
 ### 3.3 Cabeceras de seguridad (`vercel.json`)
 
 Se aplican a todas las rutas: `Content-Security-Policy` (solo scripts propios; la app solo se conecta
-a sí misma y a `https://*.supabase.co`; sin iframes), `X-Content-Type-Options`, `X-Frame-Options`,
+a sí misma y a `https://*.supabase.co`, más `blob:`/`data:` porque la foto elegida se lee del navegador antes de subirla; sin iframes), `X-Content-Type-Options`, `X-Frame-Options`,
 `Referrer-Policy`, `Permissions-Policy` y HSTS. Si algún día se agrega un servicio externo
 (analítica, fuentes, otro dominio de Supabase), hay que añadir su host a `connect-src`/`img-src`
 **en el mismo cambio**, o el navegador lo bloqueará (se verá en la consola como
@@ -133,7 +133,7 @@ Primero pide: correo con el que entra, hora aproximada, captura de pantalla y mo
 | Importar CSV falla con error | Falta `0007_import.sql` | Pegarla en SQL Editor |
 | "No hay stock suficiente" al apartar | Otro pedido tomó el stock | Es correcto: revisar el stock en Catálogo y reintentar |
 | El stock no cuadra | Ajuste manual o pedido cancelado | Revisar el historial del pedido (Pedidos) y `variants.stock`; el stock solo cambia por pedidos o por ajuste en Catálogo |
-| La foto no sube | Pesa >1 MiB tras comprimir, formato no admitido, falta `0005` o sin red | Probar otra foto (jpeg/png/webp); revisar Storage → `product-photos` |
+| La foto no sube y dice "No se pudo guardar la prenda" | Una CSP que bloquea `blob:` en `connect-src` (pasó en el primer despliegue), o: pesa >1 MiB tras comprimir, formato no admitido, falta `0005` o sin red | Probar otra foto (jpeg/png/webp); revisar Storage → `product-photos` |
 | Teléfono "ya existe" al importar o crear | El cliente ya está (mismo número) | Es correcto: abrir al existente |
 | Pantalla "Algo salió mal" | Error inesperado | Recargar; si repite, abrir la consola del navegador y pedir la captura |
 | Pantalla "Hay una versión nueva" | Se desplegó mientras estaba abierta | Tocar **Recargar** |
