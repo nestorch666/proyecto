@@ -184,13 +184,11 @@ test("importar clientes y catálogo desde CSV: vista previa, omite repetidas y a
     "Repetida;8700 2001",
     "Sin teléfono;",
   ].join("\n");
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "c.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(csv),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "c.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(csv),
+  });
   await expect(page.getByTestId("import-preview").locator("dd")).toHaveText([
     "2",
     "1",
@@ -207,13 +205,11 @@ test("importar clientes y catálogo desde CSV: vista previa, omite repetidas y a
     "Blusa Importada;Blusas;120,50;M;Rosa;4",
     "Blusa Importada;Blusas;120,50;L;Rosa;2",
   ].join("\n");
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "p.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(catalog),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "p.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(catalog),
+  });
   await page.getByRole("button", { name: "Importar 2 filas" }).click();
   await expect(page.getByRole("status")).toContainText(
     "Se crearon 1 productos y 2 variantes",
