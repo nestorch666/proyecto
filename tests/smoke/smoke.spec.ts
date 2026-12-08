@@ -66,7 +66,10 @@ test.describe("la app publicada", () => {
 });
 
 test.describe("Supabase", () => {
-  const headers = { apikey: anonKey, Authorization: `Bearer ${anonKey}` };
+  // Las claves nuevas (sb_publishable_…) no son JWT: solo van en `apikey`.
+  const headers: Record<string, string> = anonKey.startsWith("eyJ")
+    ? { apikey: anonKey, Authorization: `Bearer ${anonKey}` }
+    : { apikey: anonKey };
 
   test("sin sesión no se ve ningún dato (permisos y RLS)", async ({
     request,
