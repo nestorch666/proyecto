@@ -17,7 +17,8 @@
     "db:reset": "npx --yes supabase@2.122.1 db reset",
     "db:types": "npx --yes supabase@2.122.1 gen types typescript --local > src/data/supabase/types.ts && biome format --write src/data/supabase/types.ts",
     "db:test": "npx --yes supabase@2.122.1 test db",
-    "db:test:concurrency": "bash supabase/tests/concurrency.sh"
+    "db:test:concurrency": "bash supabase/tests/concurrency.sh",
+    "db:test:parity": "bash supabase/tests/metrics-parity.sh"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

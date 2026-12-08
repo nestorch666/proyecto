@@ -1,6 +1,7 @@
 import { createMemoryRepos, type MemoryRepos } from "./mock/memoryRepos";
 import type { Repositories } from "./repositories";
 import { createSupabaseCustomersRepo } from "./supabase/customersRepo";
+import { createSupabaseMetricsRepo } from "./supabase/metricsRepo";
 import { createSupabaseOrdersRepo } from "./supabase/ordersRepo";
 import { createSupabaseProductsRepo } from "./supabase/productsRepo";
 import { createSupabaseSettingsRepo } from "./supabase/settingsRepo";
@@ -21,16 +22,6 @@ function getMock(): MemoryRepos {
   return mock;
 }
 
-/** Repos de Supabase aún sin conectar (8.7): fallan con un mensaje claro. */
-function notConnected<T extends object>(name: string): T {
-  return new Proxy({} as T, {
-    get: (_target, method) => () =>
-      Promise.reject(
-        new Error(`${name}.${String(method)} aún no está conectado a Supabase`),
-      ),
-  });
-}
-
 let supabaseRepos: Repositories | undefined;
 
 function getSupabaseRepos(): Repositories {
@@ -39,7 +30,7 @@ function getSupabaseRepos(): Repositories {
     settings: createSupabaseSettingsRepo(),
     customers: createSupabaseCustomersRepo(),
     orders: createSupabaseOrdersRepo(),
-    metrics: notConnected("metrics"),
+    metrics: createSupabaseMetricsRepo(),
   };
   return supabaseRepos;
 }

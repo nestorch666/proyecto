@@ -466,6 +466,10 @@ export type Database = {
         };
         Returns: string;
       };
+      dashboard_metrics: {
+        Args: { p_store_id: string; p_tz?: string };
+        Returns: Json;
+      };
       is_store_member: { Args: { p_store_id: string }; Returns: boolean };
       is_store_owner: { Args: { p_store_id: string }; Returns: boolean };
       transition_order: {

@@ -47,5 +47,5 @@ export default defineConfig({
     // (157 kB gzip); Lighthouse móvil da 98 en rendimiento, así que se asume.
     chunkSizeWarningLimit: 600,
   },
-  test: { include: ["src/**/*.test.ts"] },
+  test: { include: ["src/**/*.test.ts", "tests/parity/**/*.test.ts"] },
 });

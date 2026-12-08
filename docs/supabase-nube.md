@@ -14,6 +14,7 @@ el contenido de estos archivos (si ya corriste 0001–0004, solo falta el 5) de 
 | 3 | `0003_rpc.sql` | Funciones atómicas (apartar, entregar, abonar, correlativo) |
 | 4 | `0004_onboarding.sql` | `create_store`: alta de tienda en el primer ingreso |
 | 5 | `0005_storage.sql` | Fotos de prendas: bucket público `product-photos` y permisos por tienda (8.4) |
+| 6 | `0006_metrics.sql` | Métricas del Inicio: función `dashboard_metrics` en la zona horaria de la tienda (8.7) |
 
 **No pegues** `supabase/seed.sql` (es solo para desarrollo local y está vacío) ni nada de
 `supabase/tests/` (son pruebas para la base local). Cada archivo debe terminar con

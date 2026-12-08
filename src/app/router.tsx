@@ -1,9 +1,7 @@
 import { createBrowserRouter } from "react-router";
 import { Skeleton } from "../components/ui/Skeleton";
 import { AuthGate, GuestGate } from "../features/auth/components/AuthGate";
-import { StoreReadyPage } from "../features/auth/pages/StoreReadyPage";
 import { DashboardPage } from "../features/dashboard/pages/DashboardPage";
-import { authEnabled } from "../lib/supabase";
 import { AppShell } from "./AppShell";
 
 /** Pantallas con carga diferida: cada ruta baja su código solo al visitarla. */
@@ -57,11 +55,7 @@ export const router = createBrowserRouter([
       {
         element: <AppShell />,
         children: [
-          {
-            index: true,
-            // Hasta conectar las pantallas de datos (8.4–8.6), Supabase muestra un inicio provisional.
-            element: authEnabled ? <StoreReadyPage /> : <DashboardPage />,
-          },
+          { index: true, element: <DashboardPage /> },
           {
             path: "catalogo",
             ...lazyPage(
