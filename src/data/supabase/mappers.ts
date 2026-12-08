@@ -1,6 +1,10 @@
 import {
   type Customer,
   CustomerSchema,
+  type Order,
+  OrderSchema,
+  type Payment,
+  PaymentSchema,
   type Product,
   ProductSchema,
   type StoreSettings,
@@ -8,6 +12,7 @@ import {
   type Variant,
   VariantSchema,
 } from "../../domain/schemas";
+import type { CreateOrderInput } from "../repositories";
 import type { Tables, TablesInsert, TablesUpdate } from "./types";
 
 /** Filas de Postgres ↔ objetos de dominio validados con zod. */
@@ -145,5 +150,69 @@ export function customerToInsert(
     name: c.name,
     phone: c.phone,
     created_at: c.createdAt,
+  };
+}
+
+/** Número correlativo de la BD (42) → "#0042" (formato del dominio). */
+export function formatOrderNumber(n: number): string {
+  return `#${String(n).padStart(4, "0")}`;
+}
+
+export type OrderRow = Tables<"orders"> & {
+  order_items: Tables<"order_items">[];
+};
+
+export function orderFromRow(row: OrderRow): Order {
+  const items = [...row.order_items]
+    .sort((a, b) => a.position - b.position)
+    .map((i) => ({
+      variantId: i.variant_id,
+      snapshot: {
+        productName: i.product_name,
+        size: i.size,
+        color: i.color,
+        unitPrice: i.unit_price,
+      },
+      qty: i.qty,
+    }));
+  return OrderSchema.parse({
+    id: row.id,
+    number: formatOrderNumber(row.number),
+    customerId: row.customer_id ?? undefined,
+    status: row.status,
+    channel: row.channel,
+    items,
+    deliveryFee: row.delivery_fee,
+    discount: row.discount,
+    total: row.total,
+    paidAmount: row.paid_amount,
+    dueDate: row.due_date ?? undefined,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    statusChangedAt: row.status_changed_at,
+  });
+}
+
+export function paymentFromRow(row: Tables<"payments">): Payment {
+  return PaymentSchema.parse({
+    id: row.id,
+    orderId: row.order_id,
+    amount: row.amount,
+    method: row.method,
+    createdAt: row.created_at,
+  });
+}
+
+/** `CreateOrderInput` → JSON que esperan `create_order` / `update_order` (0003). */
+export function orderInputToRpc(input: CreateOrderInput) {
+  return {
+    customerId: input.customerId,
+    channel: input.channel,
+    items: input.items.map((i) => ({ variantId: i.variantId, qty: i.qty })),
+    deliveryFee: input.deliveryFee,
+    discount: input.discount,
+    status: input.status,
+    dueDate: input.dueDate,
+    initialPayment: input.initialPayment,
   };
 }

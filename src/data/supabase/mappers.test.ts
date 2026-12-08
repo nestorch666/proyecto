@@ -3,6 +3,10 @@ import {
   customerFromRow,
   customerToInsert,
   customerToUpdate,
+  formatOrderNumber,
+  orderFromRow,
+  orderInputToRpc,
+  paymentFromRow,
   productFromRow,
   productToInsert,
   productToUpdate,
@@ -159,5 +163,118 @@ describe("mappers de clientes", () => {
       store_id: "store-x",
       created_at: c.createdAt,
     });
+  });
+});
+
+describe("mappers de pedidos", () => {
+  const orderRow = {
+    id: "55555555-5555-4555-8555-555555555555",
+    store_id: productRow.store_id,
+    number: 42,
+    customer_id: null,
+    status: "reserved" as const,
+    channel: "whatsapp" as const,
+    delivery_fee: 2000,
+    discount: 500,
+    total: 16500,
+    paid_amount: 4000,
+    due_date: "2026-01-09T03:04:05+00:00",
+    created_at: productRow.created_at,
+    updated_at: productRow.created_at,
+    status_changed_at: productRow.created_at,
+    order_items: [
+      {
+        id: "i2",
+        store_id: productRow.store_id,
+        order_id: "55555555-5555-4555-8555-555555555555",
+        variant_id: "v2",
+        position: 1,
+        product_name: "Gorra",
+        size: "U",
+        color: "Negro",
+        unit_price: 5000,
+        qty: 1,
+        created_at: productRow.created_at,
+      },
+      {
+        id: "i1",
+        store_id: productRow.store_id,
+        order_id: "55555555-5555-4555-8555-555555555555",
+        variant_id: "v1",
+        position: 0,
+        product_name: "Camisa",
+        size: "M",
+        color: "Azul",
+        unit_price: 10000,
+        qty: 2,
+        created_at: productRow.created_at,
+      },
+    ],
+  };
+
+  it("número correlativo → '#0042' (y crece sin cortarse)", () => {
+    expect(formatOrderNumber(42)).toBe("#0042");
+    expect(formatOrderNumber(1)).toBe("#0001");
+    expect(formatOrderNumber(12345)).toBe("#12345");
+  });
+
+  it("fila → pedido: ítems en orden de posición con su snapshot", () => {
+    const o = orderFromRow(orderRow);
+    expect(o.number).toBe("#0042");
+    expect(o.customerId).toBeUndefined();
+    expect(o.dueDate).toBe("2026-01-09T03:04:05+00:00");
+    expect(o.items.map((i) => i.snapshot.productName)).toEqual([
+      "Camisa",
+      "Gorra",
+    ]);
+    expect(o.items[0]).toEqual({
+      variantId: "v1",
+      snapshot: {
+        productName: "Camisa",
+        size: "M",
+        color: "Azul",
+        unitPrice: 10000,
+      },
+      qty: 2,
+    });
+    expect(o.total).toBe(16500);
+    expect(o.paidAmount).toBe(4000);
+  });
+
+  it("pago: fila → dominio", () => {
+    const p = paymentFromRow({
+      id: "pay1",
+      store_id: productRow.store_id,
+      order_id: orderRow.id,
+      amount: 4000,
+      method: "pago_movil",
+      created_at: productRow.created_at,
+    });
+    expect(p).toMatchObject({
+      orderId: orderRow.id,
+      amount: 4000,
+      method: "pago_movil",
+    });
+  });
+
+  it("CreateOrderInput → JSON de la RPC (solo variantId y qty por línea)", () => {
+    const json = orderInputToRpc({
+      channel: "instagram",
+      customerId: "c1",
+      items: [{ variantId: "v1", qty: 2 }],
+      discount: { type: "percent", value: 10 },
+      status: "reserved",
+      initialPayment: { amount: 1000, method: "efectivo" },
+    });
+    expect(json).toMatchObject({
+      channel: "instagram",
+      customerId: "c1",
+      items: [{ variantId: "v1", qty: 2 }],
+      discount: { type: "percent", value: 10 },
+      status: "reserved",
+      initialPayment: { amount: 1000, method: "efectivo" },
+    });
+    // JSON.stringify descarta los undefined (la RPC aplica sus valores por defecto).
+    expect(JSON.parse(JSON.stringify(json))).not.toHaveProperty("deliveryFee");
   });
 });

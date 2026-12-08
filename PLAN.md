@@ -216,10 +216,13 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
   - Alcance real: la **búsqueda** (nombre sin acentos o dígitos del teléfono) y el **resumen de historial** (última compra, saldo pendiente, total comprado) son lógica de cliente (`features/customers/logic.ts`) sobre `customers.list()` y los pedidos; la búsqueda ya funciona contra la BD, pero el resumen mostrará "Sin compras" hasta conectar los pedidos en **8.6** (la lista y la ficha no se rompen mientras tanto).
   - Verificado con Supabase local real (Auth + navegador 390×844): alta de 3 clientes (orden "Ana, Beto, Édgar"), búsqueda "perez" y "0011", "Sin resultados", duplicado escrito distinto (`505-88123456` → "Ya existe: Ana Pérez") con botón Abrir, edición con nota persistente, cambio a teléfono ajeno → "Ya existe: Beto Ruiz", segunda tienda no ve clientes ajenos y puede repetir teléfono.
 
-- [ ] **8.6 Repositorio de pedidos y pagos**
+- [x] **8.6 Repositorio de pedidos y pagos**
   - Objetivo: crear pedido con ítems (snapshot de precio), transiciones y abonos vía RPC.
   - Archivos: `src/data/supabase/ordersRepo.ts`.
   - Listo: el flujo completo de la Fase 4–5 funciona contra la BD; stock consistente tras cancelar.
+  - Hecho: `ordersRepo.ts` (`create/update/transition/addPayment` solo vía las RPC de 0003, que devuelven el id y el repo relee el pedido; `list/get/listPayments` son consultas con RLS), `orderErrors.ts` (`translateRpcError`: `insufficient_stock`/`invalid_transition` → `OrderTransitionError` con el detalle validado con zod, `invalid_payment` → `InvalidPaymentError`, `not_found` → `NotFoundError`; lo demás se devuelve tal cual), mapeos en `mappers.ts` (`#0042` ↔ entero, ítems con snapshot en orden de posición, `CreateOrderInput` → JSON de la RPC) y conexión en `data/index.ts`. Hooks y pantallas sin cambios. 9 pruebas unitarias nuevas de errores y mapeos (`npm test` = 247).
+  - Verificado con Supabase local real (Auth + navegador 390×844): cotizar a una clienta con 2 prendas y apartar con abono (Pedido #0001, total C$180.00 calculado por la BD, Pagado C$100.00, stock 3→2 y 1→0), abonar el saldo ("Pago completo", 2 pagos), entregar (saldo C$0.00, sin tocar stock), historial del cliente (la lista deja de decir "Sin compras"; la ficha muestra total C$180.00, 1 pedido y #0001 Entregado), apartar y cancelar devuelve stock (1→2), y fallo limpio sin stock: tercer apartado de una prenda agotada → "No hay stock suficiente. Camisa Lino (M, Negro): pediste 1 y quedan 0.", el pedido sigue Cotizado, stock en 0 y sin pagos extra; correlativo sin huecos.
+  - Nota: en modo Supabase el Inicio sigue siendo la pantalla provisional hasta **8.7** (métricas); `metrics` es lo único que falta conectar.
 
 - [ ] **8.7 Métricas en BD**
   - Objetivo: RPC `dashboard_metrics(store_id, tz)` que replique `features/dashboard/logic.ts`.
