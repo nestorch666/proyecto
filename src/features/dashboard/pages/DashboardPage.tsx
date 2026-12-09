@@ -1,4 +1,10 @@
-import { MessageCircleQuestion, Plus, Settings, UserPlus } from "lucide-react";
+import {
+  MessageCircleQuestion,
+  Plus,
+  Settings,
+  Store,
+  UserPlus,
+} from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Badge } from "../../../components/ui/Badge";
@@ -8,15 +14,18 @@ import { EmptyState } from "../../../components/ui/EmptyState";
 import { Skeleton } from "../../../components/ui/Skeleton";
 import { useToast } from "../../../components/ui/toastContext";
 import { formatMoney } from "../../../domain/money";
+import { timeAgo } from "../../../lib/format";
 import { CustomerSheet } from "../../customers/components/CustomerSheet";
 import { useCustomers } from "../../customers/hooks";
 import { QuickInquirySheet } from "../../orders/components/QuickInquirySheet";
-import { dueState } from "../../orders/logic";
+import { useNewCatalogRequests } from "../../orders/hooks";
+import { contactLabel, dueState } from "../../orders/logic";
 import { orderPath } from "../../orders/paths";
 import { useSettings } from "../../settings/hooks";
 import { KpiCard } from "../components/KpiCard";
 import { SizeBars } from "../components/SizeBars";
 import { useDashboard } from "../hooks";
+import { CATALOG_CARD_LIMIT, orderUnits, unitsLabel } from "../logic";
 
 type Period = "today" | "week";
 
@@ -25,6 +34,7 @@ export function DashboardPage() {
   const dashboard = useDashboard();
   const customers = useCustomers();
   const settings = useSettings();
+  const requests = useNewCatalogRequests();
   const [period, setPeriod] = useState<Period>("week");
   const [inquiryOpen, setInquiryOpen] = useState(false);
   const [customerOpen, setCustomerOpen] = useState(false);
@@ -72,6 +82,62 @@ export function DashboardPage() {
           Nuevo cliente
         </QuickAction>
       </div>
+
+      {(settings.data?.catalogEnabled || (requests.data?.length ?? 0) > 0) && (
+        <Block
+          title="Solicitudes del catálogo"
+          action={
+            (requests.data?.length ?? 0) > 0 ? (
+              <Badge tone="info">{requests.data?.length} nueva(s)</Badge>
+            ) : undefined
+          }
+        >
+          {(requests.data?.length ?? 0) === 0 ? (
+            <p className="flex items-center gap-2 text-sm text-neutral-600">
+              <Store size={16} aria-hidden />
+              Sin solicitudes nuevas. Comparte tu link desde Ajustes.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {requests.data?.slice(0, CATALOG_CARD_LIMIT).map((o) => (
+                <li key={o.id}>
+                  <Link
+                    to={orderPath(o.id)}
+                    className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 active:bg-blue-100"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">
+                        {o.number}
+                        <span className="font-normal text-neutral-700">
+                          {" · "}
+                          {contactLabel(
+                            o,
+                            o.customerId ? names.get(o.customerId) : undefined,
+                          )}
+                        </span>
+                      </span>
+                      <span className="block text-sm text-neutral-700">
+                        {unitsLabel(orderUnits(o))}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-sm text-neutral-700">
+                      {timeAgo(o.createdAt)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {(requests.data?.length ?? 0) > CATALOG_CARD_LIMIT && (
+            <Link
+              to="/pedidos"
+              className="inline-flex min-h-11 items-center text-sm font-medium text-pink-700 underline"
+            >
+              Ver las {requests.data?.length} en Pedidos
+            </Link>
+          )}
+        </Block>
+      )}
 
       {dashboard.isError ? (
         <EmptyState
@@ -241,7 +307,7 @@ function Block({
   children: ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-2">
+    <section aria-label={title} className="flex flex-col gap-2">
       <div className="flex min-h-11 items-center justify-between gap-2">
         <h2 className="text-base font-semibold">{title}</h2>
         {action}

@@ -16,6 +16,7 @@ import { CustomerPickerSheet } from "../../customers/components/CustomerPickerSh
 import { CustomerSheet } from "../../customers/components/CustomerSheet";
 import { useCustomers } from "../../customers/hooks";
 import { useCreateOrder, useOrder, useUpdateOrder } from "../../orders/hooks";
+import { customerForOrder } from "../../orders/logic";
 import { orderPath } from "../../orders/paths";
 import { useSettings } from "../../settings/hooks";
 import { ProductPicker } from "../components/ProductPicker";
@@ -91,8 +92,8 @@ export function QuotePage() {
       if (!order || (order.status !== "inquiry" && order.status !== "quoted")) {
         toast.show("Esa consulta ya no se puede cotizar");
       } else {
-        const customer =
-          customers.data?.find((c) => c.id === order.customerId) ?? null;
+        // Cliente vinculado o, en solicitudes del catálogo, el del mismo teléfono.
+        const customer = customerForOrder(order, customers.data ?? []) ?? null;
         const { draft: next, skipped } = draftFromOrder(
           order,
           customer,

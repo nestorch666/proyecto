@@ -6,6 +6,8 @@ import { DEFAULT_WHATSAPP_TEMPLATE } from "../../domain/settings";
 import {
   CATALOG_TEMPLATE_CSV,
   CUSTOMERS_TEMPLATE_CSV,
+  catalogShareMessage,
+  catalogUrl,
   centsToInput,
   decodeCsvBytes,
   IMPORT_MAX_ROWS,
@@ -17,6 +19,7 @@ import {
   planCustomersImport,
   previewTemplate,
   type SettingsForm,
+  suggestSlug,
   validateSettingsForm,
 } from "./logic";
 
@@ -28,6 +31,9 @@ const form: SettingsForm = {
   reservationDays: 7,
   whatsappTemplate: DEFAULT_WHATSAPP_TEMPLATE,
   paymentInfo: " BAC 123 ",
+  catalogEnabled: false,
+  slug: "",
+  whatsappPhone: "",
 };
 
 describe("7.1 · validateSettingsForm", () => {
@@ -74,6 +80,75 @@ describe("7.1 · validateSettingsForm", () => {
       false,
     );
     expect(validateSettingsForm({ ...form, currency: "EUR" }).ok).toBe(false);
+  });
+});
+
+describe("9.4b · catálogo público en Ajustes", () => {
+  const on = {
+    ...form,
+    catalogEnabled: true,
+    slug: " Casa-Urbana ",
+    whatsappPhone: "+505 8888 0000",
+  };
+
+  it("normaliza el link y el WhatsApp, y cumple el esquema", () => {
+    const r = validateSettingsForm(on);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.value).toMatchObject({
+        catalogEnabled: true,
+        slug: "casa-urbana",
+        whatsappPhone: "+50588880000",
+      });
+      expect(StoreSettingsSchema.safeParse(r.value).success).toBe(true);
+    }
+  });
+
+  it("apagado y sin datos: guarda sin link ni WhatsApp", () => {
+    const r = validateSettingsForm(form);
+    expect(r.ok && r.value.slug).toBeUndefined();
+    expect(r.ok && r.value.whatsappPhone).toBeUndefined();
+  });
+
+  it("activo exige el link; WhatsApp es opcional", () => {
+    const r = validateSettingsForm({ ...on, slug: "", whatsappPhone: "" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(Object.keys(r.errors)).toEqual(["slug"]);
+  });
+
+  it("rechaza links reservados o mal formados y teléfonos inválidos", () => {
+    const bad = validateSettingsForm({
+      ...on,
+      slug: "pedidos",
+      whatsappPhone: "12",
+    });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) {
+      expect(bad.errors.slug).toBe("Ese nombre no está disponible");
+      expect(bad.errors.whatsappPhone).toBeDefined();
+    }
+    const spaces = validateSettingsForm({ ...on, slug: "mi tienda" });
+    expect(spaces.ok).toBe(false);
+  });
+
+  it("un link escrito con el catálogo apagado también se valida", () => {
+    const r = validateSettingsForm({ ...form, slug: "ab" });
+    expect(r.ok).toBe(false);
+  });
+
+  it("suggestSlug: desde el nombre, con sufijo si choca, vacío si no sirve", () => {
+    expect(suggestSlug("Casa Urbana")).toBe("casa-urbana");
+    expect(suggestSlug("Moda Ána & Co")).toBe("moda-ana-co");
+    expect(suggestSlug("Pedidos")).toBe("pedidos-tienda");
+    expect(suggestSlug("!!")).toBe("");
+  });
+
+  it("catalogUrl y mensaje para compartir", () => {
+    expect(catalogUrl("https://x.app/", "casa")).toBe("https://x.app/c/casa");
+    expect(catalogShareMessage(" Casa ", "https://x.app/c/casa")).toBe(
+      "Mira el catálogo de Casa 👗 https://x.app/c/casa",
+    );
+    expect(catalogShareMessage("", "u")).toContain("nuestra tienda");
   });
 });
 

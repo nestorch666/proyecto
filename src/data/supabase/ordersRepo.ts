@@ -14,7 +14,8 @@ const SELECT = "*, order_items(*)";
 
 /**
  * Pedidos y pagos. Las lecturas son consultas normales (RLS por tienda); TODAS las
- * escrituras pasan por las RPC atómicas de `0003_rpc.sql` (stock, correlativo, abonos).
+ * escrituras pasan por las RPC atómicas de `0003_rpc.sql` (stock, correlativo, abonos) y
+ * `0009_public_catalog.sql` (marcar vista, vincular cliente).
  */
 export function createSupabaseOrdersRepo(): OrdersRepo {
   async function read(id: string) {
@@ -74,6 +75,21 @@ export function createSupabaseOrdersRepo(): OrdersRepo {
         getSupabase().rpc("update_order", {
           p_order_id: orderId,
           p_input: orderInputToRpc(input) as Json,
+        }),
+        orderId,
+      ),
+
+    markSeen: (orderId) =>
+      afterRpc(
+        getSupabase().rpc("mark_order_seen", { p_order_id: orderId }),
+        orderId,
+      ),
+
+    setCustomer: (orderId, customerId) =>
+      afterRpc(
+        getSupabase().rpc("set_order_customer", {
+          p_order_id: orderId,
+          p_customer_id: customerId,
         }),
         orderId,
       ),

@@ -93,6 +93,9 @@ describe("mappers de ajustes", () => {
       whatsapp_template: "Hola {cliente}",
       reservation_days: 7,
       payment_info: "BAC 123",
+      catalog_enabled: true,
+      slug: "moda-lupe",
+      whatsapp_phone: "+50588123456",
       created_at: productRow.created_at,
       updated_at: productRow.created_at,
     };
@@ -106,6 +109,36 @@ describe("mappers de ajustes", () => {
       whatsapp_template: "Hola {cliente}",
       reservation_days: 7,
       payment_info: "BAC 123",
+      catalog_enabled: true,
+      slug: "moda-lupe",
+      whatsapp_phone: "+50588123456",
+    });
+  });
+
+  it("sin catálogo configurado: slug y WhatsApp vacíos ↔ null", () => {
+    const row: Tables<"settings"> = {
+      store_id: productRow.store_id,
+      store_name: "Moda Lupe",
+      currency: "NIO",
+      locale: "es-NI",
+      default_delivery_fee: 0,
+      whatsapp_template: "",
+      reservation_days: 7,
+      payment_info: "",
+      catalog_enabled: false,
+      slug: null,
+      whatsapp_phone: null,
+      created_at: productRow.created_at,
+      updated_at: productRow.created_at,
+    };
+    const s = settingsFromRow(row);
+    expect(s.catalogEnabled).toBe(false);
+    expect(s.slug).toBeUndefined();
+    expect(s.whatsappPhone).toBeUndefined();
+    expect(settingsToUpdate(s)).toMatchObject({
+      catalog_enabled: false,
+      slug: null,
+      whatsapp_phone: null,
     });
   });
 });
@@ -179,6 +212,9 @@ describe("mappers de pedidos", () => {
     total: 16500,
     paid_amount: 4000,
     due_date: "2026-01-09T03:04:05+00:00",
+    contact_name: null,
+    contact_phone: null,
+    seen_at: null,
     created_at: productRow.created_at,
     updated_at: productRow.created_at,
     status_changed_at: productRow.created_at,
@@ -194,6 +230,8 @@ describe("mappers de pedidos", () => {
         color: "Negro",
         unit_price: 5000,
         qty: 1,
+        pack: null,
+        pack_count: null,
         created_at: productRow.created_at,
       },
       {
@@ -207,6 +245,8 @@ describe("mappers de pedidos", () => {
         color: "Azul",
         unit_price: 10000,
         qty: 2,
+        pack: null,
+        pack_count: null,
         created_at: productRow.created_at,
       },
     ],
@@ -239,6 +279,33 @@ describe("mappers de pedidos", () => {
     });
     expect(o.total).toBe(16500);
     expect(o.paidAmount).toBe(4000);
+  });
+
+  it("pedido normal: sin presentación ni contacto", () => {
+    const o = orderFromRow(orderRow);
+    expect(o.contactName).toBeUndefined();
+    expect(o.contactPhone).toBeUndefined();
+    expect(o.seenAt).toBeUndefined();
+    expect(o.items[0]?.pack).toBeUndefined();
+    expect(o.items[0]?.packCount).toBeUndefined();
+  });
+
+  it("solicitud del catálogo: canal, contacto y presentación por ítem", () => {
+    const [first] = orderRow.order_items;
+    if (!first) throw new Error("fixture");
+    const o = orderFromRow({
+      ...orderRow,
+      status: "inquiry",
+      channel: "catalogo",
+      contact_name: "Ana Pérez",
+      contact_phone: "+50588123456",
+      order_items: [{ ...first, qty: 24, pack: "dozen", pack_count: 2 }],
+    });
+    expect(o.channel).toBe("catalogo");
+    expect(o.contactName).toBe("Ana Pérez");
+    expect(o.contactPhone).toBe("+50588123456");
+    expect(o.seenAt).toBeUndefined();
+    expect(o.items[0]).toMatchObject({ qty: 24, pack: "dozen", packCount: 2 });
   });
 
   it("pago: fila → dominio", () => {

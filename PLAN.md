@@ -250,17 +250,98 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 - [ ] **8.9b Producción: despliegue y tienda piloto** (la hace una persona; sigue `docs/operacion.md` §3 y §9)
   - Objetivo: migraciones 0006 y 0007 en la nube, variables de Production en Vercel, pruebas de humo contra la URL real, copias de seguridad activas y una tienda piloto usando la app (= tarea 7.4).
   - Listo: tienda piloto usando la app en producción una semana; incidencias anotadas en `docs/operacion.md`.
+  - Avance (hecho por la persona dueña): migraciones 0006 y 0007 aplicadas en la nube, variables de Production configuradas en Vercel, pruebas de humo (`npm run test:smoke` con `SMOKE_URL`) ejecutadas y copias de seguridad activas.
+  - Falta: prueba manual del flujo completo en producción (§9), restauración de prueba de un `pg_dump` en un proyecto aparte (checklist de salida) y la semana con la tienda piloto. La sesión de validación (7.4) queda pendiente por decisión de la persona; la piloto depende de ella.
+
+---
+
+## ETAPA 3 — Catálogo público con solicitud de pedido
+
+Link público por tienda (`/c/:slug`) donde la clienta ve las prendas, elige talla, color y cantidad, deja nombre y teléfono, y la solicitud entra al CRM como pedido `inquiry` (canal `catalogo`) listo para cotizar. Se hace como las etapas anteriores: primero en mock (9.1–9.4), luego Supabase (9.5–9.6) y producción (9.7).
+
+Decisiones acordadas:
+- **Opción A + lo bueno de B**: la solicitud se guarda sola en el CRM y la confirmación ofrece además "Avisar por WhatsApp" (`wa.me` de la tienda con el resumen).
+- Se muestran **todas las prendas activas** con su **precio de venta** (minorista). Nunca el precio mayorista, el stock exacto, clientes ni pedidos.
+- Cada talla/color se ve **Disponible** o **Agotado** (agotado tachado y no seleccionable).
+- **Cantidad por presentación**: Unidad (1) · Tercio (3) · Media docena (6) · Docena (12), más cuántas de esa presentación (ej. "2 docenas" = 24 prendas). Se guarda la presentación elegida **y** las unidades, para que la tienda vea exactamente lo que pidió la clienta.
+- Cada presentación es de **una misma talla y color** (una docena surtida = varias líneas).
+- El catálogo muestra el precio "c/u" **sin total**, con la nota "Por cantidad te damos precio especial" (el mayorista se aplica al cotizar).
+- La solicitud **no aparta stock** (es una consulta); el texto lo aclara: "Te escribiremos para confirmar".
+- Seguridad: el rol anónimo sigue sin leer tablas; solo dos RPC públicas (`public_catalog`, `submit_catalog_request`). Si el teléfono ya es cliente, el pedido se vincula **sin modificar sus datos**; si no, nombre y teléfono quedan en el pedido con botón "Guardar como cliente".
+- Anti-spam: campo trampa, máx. 10 líneas y 240 unidades por solicitud, máx. ~3 solicitudes por teléfono por hora (en la BD). Captcha solo si aparece abuso.
+- Aviso de privacidad de una línea en el formulario.
+
+### Fase 9 · Catálogo público
+
+- [x] **9.1 Dominio y reglas**
+  - Objetivo: esquemas zod **nuevos** `PublicProduct`, `CatalogRequest`, `CatalogRequestItem` (variantId, `pack`: `unit` | `third` | `half_dozen` | `dozen`, `packCount`); `packUnits(pack)` y unidades = `packCount × packUnits`; etiquetas ("Unidad", "Tercio", "Media docena", "Docena") en `labels.ts`; "Mi selección" (misma talla/color/presentación suma, tope 20); validación pura (nombre, teléfono E.164, 1–10 líneas, ≤ 240 unidades, `packCount` 1–20); reglas del `slug` de la tienda; texto de cantidad legible ("2 docenas (24 u.)").
+  - Archivos: `src/domain/schemas.ts` (solo esquemas nuevos; **no** se tocan `Order`, `OrderItem`, `StoreSettings` ni los canales, porque `data/supabase/schema.test.ts` exige que dominio y SQL coincidan: eso va en 9.2 junto con su migración), `src/domain/labels.ts`, `src/features/publicCatalog/logic.ts` + test.
+  - Listo: tests de unidades por presentación, límites, teléfono, slug y textos en singular/plural.
+  - Hecho: esquemas `PublicProduct`/`PublicVariant` (sin stock ni mayorista), `CatalogRequest`/`CatalogRequestItem`, `CATALOG_PACKS` y `CATALOG_LIMITS` en `schemas.ts`; `CATALOG_PACK_LABELS` y `CATALOG_PRICE_NOTE` en `labels.ts`; `features/publicCatalog/logic.ts` (`packUnits`, `itemUnits`, `totalUnits`, `describeQuantity`, `addToSelection`, `setLineCount`, `validateCatalogRequest` con teléfono E.164 y campo trampa, `slugify`, `validateSlug`, `RESERVED_SLUGS`). 32 tests nuevos (`npm test` = 333), validados con mutantes (docena = 10 y tope de 240 con holgura → fallan).
+  - Decisiones: el campo trampa se llama `website` y, si viene lleno, la validación responde `bot: true` sin mensajes de error (se descarta en silencio). `setLineCount` acota por línea (20) y por total (240 u.) pero deja al menos 1. `RESERVED_SLUGS` incluye las rutas actuales de la app; si se agrega una ruta de primer nivel, añadirla ahí.
+
+- [x] **9.2 Contrato de datos y mock**
+  - Objetivo: `PublicCatalogRepo` (`getCatalog(slug)`, `submitRequest(slug, input)`); en el mock la solicitud crea un `inquiry` con contacto, marca "nuevo" y la presentación por ítem (el `qty` del ítem = unidades); `OrderItem` gana `pack?`/`packCount?` opcionales; `Order` gana canal `catalogo`, `contactName?`, `contactPhone?`, `seenAt?`; ajustes: `catalogEnabled` y `slug`. **Migración `0008_catalog_columns.sql`** con solo esas columnas, el valor `catalogo` del enum y `stores.slug`, para que `schema.test.ts` siga en verde.
+  - Archivos: `src/data/repositories.ts`, `src/data/mock/*`, `src/domain/schemas.ts`, `src/domain/labels.ts` (etiqueta "Catálogo"), `supabase/migrations/0008_catalog_columns.sql`, `src/data/supabase/types.ts`.
+  - Listo: `npm test` (incluido `schema.test.ts`) en verde; test del mock: la solicitud aparece en Preguntó con presentación y unidades; teléfono existente se vincula sin cambiar sus datos; catálogo desactivado → no encontrado.
+  - Hecho: dominio — canal `catalogo`; `OrderItem.pack/packCount`; `Order.contactName/contactPhone/seenAt`; `StoreSettings.catalogEnabled/slug/whatsappPhone` (todo opcional o con valor por defecto: los datos guardados antes siguen cargando); `CATALOG_PACK_UNITS` y el tope de 240 unidades ahora viven en el esquema (una sola regla; `logic.ts` de 9.1 la reutiliza); `PublicCatalogSchema` y `CatalogReceiptSchema`. Contrato `PublicCatalogRepo` (`getCatalog`, `submitRequest`) en `Repositories.publicCatalog`. Mock: `getCatalog` devuelve solo prendas activas con precio de venta y disponible/agotado (sin stock, mayorista ni `priceOverride`); `submitRequest` crea un `inquiry` canal `catalogo` con presentación y unidades (2 docenas = `qty` 24), precio de venta, contacto y sin `seenAt`; no toca el stock; vincula al cliente si el teléfono existe sin modificarlo y no crea clientes; campo trampa lleno = responde igual y no guarda; `orders.update` conserva el contacto al convertir la solicitud en cotización. La semilla de la demo trae el catálogo activo en `/c/tienda-demo` (WhatsApp de la tienda `+50588880000`). Supabase: `0008_catalog_columns.sql` (enum `catalogo` y `catalog_pack`; `settings.catalog_enabled/slug/whatsapp_phone`; `orders.contact_name/contact_phone/seen_at`; `order_items.pack/pack_count` con restricción de que `qty` = cantidad × unidades), mapeos en `mappers.ts` y `data/index.ts` con el repo público "no conectado" (9.6). `npm test` = 358.
+  - Verificado: la migración aplicada sobre PostgreSQL 16 desechable (con `auth` y roles simulados) junto a 0001–0004 y 0006–0007; 25 comprobaciones SQL (slug único/formato, teléfono, nombre, consistencia de presentación, `anon` sin acceso, miembro solo en su tienda, `create_order` sigue funcionando y reserva stock); `types.ts` comparado con las columnas reales (0 diferencias). Pruebas del mock validadas con 6 mutantes (precio mayorista, sin vincular cliente, sin campo trampa, update que pierde el contacto, `qty` sin multiplicar, descuento de stock).
+  - Decisiones y cambios respecto a lo planeado: (1) el link (`slug`) vive en `settings`, no en `stores`: es 1:1 con la tienda y así encaja con `schema.test.ts` y con los permisos de edición de ajustes. (2) Se agregó `whatsappPhone` (WhatsApp de la tienda): hacía falta para "Avisar por WhatsApp" y no existía en ningún lado. (3) El contacto se guarda siempre en el pedido (también si ya es cliente) para no perderlo si luego se borra el cliente. (4) El límite por teléfono (~3/hora) **no** se hizo en el mock; va en 9.5 y, como el mock es la especificación, también se agrega al mock en esa tarea.
+  - Pendiente de la persona: correr `npm run db:reset`, `npm run db:test` (no había pgTAP aquí; el resto de pruebas SQL no se ejecutó) y `npm run db:types` en una máquina con Docker; `types.ts` se editó a mano y la salida de la CLI manda si difiere.
+
+- [x] **9.3 Pantalla pública**
+  - Objetivo: `/c/:slug` sin sesión ni barra inferior (chunk aparte, liviano): grilla con foto, nombre y precio, búsqueda y filtro de talla; hoja de prenda con talla/color (Disponible/Agotado), **chips de presentación** (Unidad por defecto) + Stepper de cuántas, mostrando "= N prendas" y "C$ precio c/u"; "Mi selección" editable; formulario nombre + teléfono; confirmación con "Avisar por WhatsApp".
+  - Archivos: `src/features/publicCatalog/pages/*`, `components/*`, `hooks.ts`.
+  - Listo: elegir 2 prendas en Unidad y enviar en ≤ 8 toques a 390 px; elegir "2 docenas" llega como 24 unidades; catálogo desactivado muestra "Catálogo no disponible".
+  - Hecho: ruta `/c/:slug` fuera de `AuthGate`/`AppShell` (chunk aparte, ~6 kB gzip). `PublicCatalogPage` (encabezado fijo con nombre, nota de precio por cantidad, búsqueda y chips de talla; grilla de 2 columnas con "Disponible/Agotado"; estados de carga, vacío, sin resultados, "Catálogo no disponible" y error con "Reintentar"), `PublicProductSheet` (color, talla, presentación Unidad/Tercio/Media docena/Docena, Stepper y "= N prendas"; color preseleccionado y talla preseleccionada solo si hay una sola), `SelectionSheet` (líneas editables, total en prendas, nombre y teléfono, campo trampa, aviso de privacidad, confirmación con "Avisar por WhatsApp" y "Seguir viendo"). `hooks.ts` (`usePublicCatalog`, `useSubmitCatalogRequest`, que refresca los pedidos del CRM) y `useSelection.ts` (selección en `sessionStorage`, sobrevive a recargar y se borra al enviar). Lógica pura nueva en `logic.ts` (filtros, `groupByColor`, `indexCatalog`, `parseStoredSelection`, textos) y `buildCatalogRequestMessage` en `lib/whatsapp.ts` (sin precios ni totales). `npm test` = 378.
+  - Verificado a 390×844 (Chromium, demo): 2 prendas en Unidad enviadas en **8 toques** (abrir, talla, agregar ×2; ver selección; enviar) **sin contar** escribir nombre y teléfono (en un celular real, enfocar cada campo suma 2 toques más); "2 docenas" llega como `qty` 24 con `pack: dozen, packCount: 2`; el pedido aparece en Pedidos → Preguntó (#0022); la selección sobrevive a recargar y queda vacía tras enviar; validación inline ("Escribe tu nombre", "Revisa tu número de teléfono"); ningún elemento táctil < 44 px, sin desborde horizontal y sin errores en consola. Pruebas de la lógica validadas con 5 mutantes. Los 15 E2E existentes siguen en verde.
+  - Hallazgos al probar: (1) un `fieldset` con scroll horizontal ensanchaba la página a ~564 px (los `fieldset` tienen ancho mínimo = su contenido): se arregló con `min-w-0`; tenerlo presente en filas de chips con scroll. (2) El aviso "Agregado a tu selección" se acumulaba y tapaba el formulario y la confirmación: se quitó; la barra "Ver mi selección · N prendas" ya confirma el cambio.
+  - Límites conocidos: con Supabase la pantalla muestra un error claro hasta 9.6; no hay límite de envíos en la demo (9.5); la tarjeta del pedido en el CRM aún dice "Sin cliente" y no muestra el nombre del contacto (9.4); la vista previa del link en WhatsApp es genérica (SPA).
+
+- [x] **9.4a Recepción en el CRM: pedidos y cotización** (la 9.4 se dividió: esta parte es la que da más valor)
+  - Objetivo: que la vendedora vea que llegó una solicitud, entienda qué pidieron y la convierta en cotización. Insignia con el conteo de nuevas en "Pedidos" de la barra inferior (se actualiza cada minuto); en la tarjeta del pedido, insignia "Nuevo" y el nombre del contacto en lugar de "Sin cliente"; en el detalle: contacto (nombre, teléfono y WhatsApp directo), cada prenda con su presentación ("2 docenas (24 u.)"), se marca como vista al abrirla, "Guardar como cliente" (hoja con nombre y teléfono precargados) o "Vincular con <cliente>" si ya existe uno con ese teléfono, y "Armar cotización" (ya existe) con el cliente preseleccionado por teléfono. Aviso de stock al cotizar con redacción "pidió 12, hay 5".
+  - Contrato: `OrdersRepo.markSeen(orderId)` y `OrdersRepo.setCustomer(orderId, customerId)`. No se puede vincular el cliente con `update` porque este rehace las prendas y se perdería la presentación. Mock completo; en Supabase fallan con mensaje claro hasta 9.5 (funciones `mark_order_seen` y `set_order_customer`).
+  - Marcar como vista: `seenAt` lo escribe `markSeen`. Convertir en cotización (`orders.update`) reemplaza los ítems: la presentación por línea se pierde, el contacto, el canal y el cliente se conservan. El precio mayorista se aplica en la cotización con la regla actual (≥ 3 prendas o etiqueta).
+  - Archivos: `features/orders/*`, `features/customers/components/CustomerSheet.tsx` (teléfono inicial), `features/quote/*`, `app/AppShell.tsx`, `data/*` + tests (lógica, mock y un E2E de demo).
+  - Hecho: insignia "Nuevo" y contador en Pedidos, sección Contacto (llamar, WhatsApp, vincular/guardar cliente), cotización con el contacto, marcado como vista al abrir. Verificado: typecheck, lint, 390 tests, build y 17 e2e (2 nuevos, con mutación que los hace fallar); 390×844 sin desborde ni errores de consola; el teléfono del contacto mide ≥ 44 px.
+  - Listo: una solicitud de la demo se ve como nueva (insignia y conteo), al abrirla deja de contar como nueva, se guarda o vincula al cliente y se convierte en cotización con prendas y cantidades precargadas.
+
+- [x] **9.4b Recepción en el CRM: Inicio y Ajustes**
+  - Objetivo: tarjeta "Solicitudes del catálogo" en Inicio (las 3 más recientes con nombre, prendas y antigüedad; visible si el catálogo está activo o hay solicitudes); Ajustes → "Catálogo público": activar/desactivar, link (sugerido desde el nombre de la tienda y editable con `validateSlug`), WhatsApp de la tienda, copiar link, compartir (hoja del celular o WhatsApp como respaldo) y abrir el catálogo.
+  - Las nuevas se calculan desde `orders.list("inquiry")` (canal catálogo y sin `seenAt`), sin tocar la RPC de métricas de la base.
+  - Archivos: `features/dashboard/*`, `features/settings/*` + tests.
+  - Hecho: tarjeta "Solicitudes del catálogo" en Inicio (3 más recientes, "Ver las N" si hay más; sin solicitudes muestra una pista); Ajustes → "Catálogo público" con interruptor, link (sugerido al activar, validado con `validateSlug`), WhatsApp de la tienda, copiar, compartir (hoja del celular o WhatsApp) y abrir. `Input` ganó `hint`. Verificado: typecheck, lint, 400 tests, build y 18 e2e (3 en `catalog-request`); 390×844 sin desborde ni errores.
+  - Decisión: activar el catálogo exige link; el WhatsApp es opcional. El link y los botones aparecen tras guardar (el link mostrado es el guardado, no el que se está escribiendo).
+  - Listo: en Ajustes se activa el catálogo, se copia el link y este abre la pantalla pública; la tarjeta de Inicio refleja las solicitudes nuevas y deja de contarlas al abrirlas.
+
+- [x] **9.5 Supabase: funciones públicas y límites (migración 0009)**
+  - Objetivo: (las columnas ya vienen de 9.2 / 0008) RPC `mark_order_seen(order_id)` y `set_order_customer(order_id, customer_id)` (para `OrdersRepo.markSeen`/`setCustomer` de 9.4a); palabras reservadas del slug también en la base; límite por teléfono (~3/hora; el mock lo recibe en esta misma tarea); RPC `public_catalog(slug)` y `submit_catalog_request(...)` (`security definer`, `search_path=''`, `grant execute` a `anon`) con validación, límites y vinculación por teléfono.
+  - Archivos: `supabase/migrations/0009_public_catalog.sql`, `supabase/tests/public_catalog.test.sql`, `src/data/supabase/types.ts`.
+  - Listo: pgTAP: anónimo sigue sin leer tablas y solo esas 2 funciones responden; devuelve solo campos públicos; límites, tienda desactivada y tienda ajena; `db:test` en verde.
+  - Hecho: `0009_public_catalog.sql` (listo para pegar en el SQL Editor, después de 0008): `public_catalog(slug)` y `submit_catalog_request(slug, request)` abiertas a `anon`; `mark_order_seen` y `set_order_customer` solo para la tienda; constraint de slugs reservados; límite 3/hora por teléfono y 60/hora por tienda (con candado para que envíos simultáneos no se lo salten); `place_order` acepta el canal `catalogo` para poder cotizar una solicitud; `updated_at` no cambia al marcar vista; `set_updated_at()` ya no es ejecutable por anon. Mock: mismos límites (`RateLimitError`, `CATALOG_LIMITS.perPhonePerHour/perStorePerHour`) y mensaje en la pantalla pública. `OrdersRepo.markSeen/setCustomer` de Supabase conectados a las RPC. `types.ts` con las 4 funciones; `schema.test.ts` compara con el dominio (slugs reservados, límites, unidades por presentación, grants a anon).
+  - Verificado: typecheck, lint, 410 tests, build y 18 e2e. La migración 0001–0009 se aplicó en un PostgreSQL 16 desechable y `public_catalog.test.sql` (77 pruebas, con un reemplazo mínimo de pgTAP porque aquí no hay Docker ni la extensión) dio 77/77; 5 mutantes de la migración fueron detectados y 8 envíos simultáneos del mismo teléfono dejaron exactamente 3 pedidos. NO se corrió el `db:test` real ni se aplicó en la nube.
+  - Decisiones: tope por tienda (60/h) además del de teléfono, porque cambiar de teléfono evita el primero. Prenda inactiva o de otra tienda → `not_found` (`variant`). Un `rate_limited` llega con `detail` `phone` o `store`.
+  - Pendiente para 9.6/9.7: `publicCatalogRepo.ts` debe traducir `not_found` → `NotFoundError` y `rate_limited` → `RateLimitError`; en la nube, ejecutar 0008 y luego 0009 por separado (el editor avisa por el `drop trigger`: es esperado) y correr las consultas de verificación del final de 0009.
+
+- [ ] **9.6 Repo Supabase y pruebas**
+  - Objetivo: `src/data/supabase/publicCatalogRepo.ts` (cliente sin sesión); ajustar la prueba de humo (hoy exige que anónimo no ejecute **ninguna** función → permitir exactamente estas dos); E2E del flujo público → cotización.
+  - Listo: flujo completo contra Supabase local; `test:smoke` y `test:e2e` en verde.
+
+- [ ] **9.7 Producción** (la hace una persona)
+  - Objetivo: aplicar `0008` y `0009` en la nube, actualizar `docs/operacion.md`, compartir el link con la tienda piloto y medir spam real.
+  - Listo: link público funcionando con la tienda piloto.
 
 ---
 
 ## Pendientes / ideas (fuera de alcance actual)
+- Catálogo público: al abrir `/c/<slug>` el navegador ofrece instalar la app del CRM (el manifest es de toda la app); decidir si el catálogo debe excluirse o tener su propio manifest.
 - Modo Supabase: la sección "Reiniciar demo" de Ajustes sigue visible (falla con aviso); ocultarla cuando se retoque esa pantalla.
 - Más monedas en Ajustes (hoy solo NIO y USD; añadir en `CURRENCY_OPTIONS`).
 - UX (hallazgos 7.2): cotizar y enviar a un cliente existente con 2 prendas toma exactamente 8 toques (meta ≤ 8, sin margen). Idea: tras elegir una prenda, mantener abierto el buscador o ofrecer "Agregar otra" para ahorrar un toque.
 - UX (hallazgos 7.2): `Escape` en escritorio cierra a la vez las hojas anidadas (ej. talla sobre consulta); cerrar solo la de arriba.
 - E2E: el test de foco solo verifica el primer `Tab` de cada pantalla; ampliar a recorridos completos si hace falta.
 - Íconos y nombre de la PWA son fijos del despliegue (monograma "CT" provisional en `public/icons/`; reemplazar los PNG y `icon.svg` por el logo real). Con varias tiendas (Etapa 2) un ícono por tienda exigiría un manifest dinámico.
-- Catálogo público compartible por link.
+- Catálogo público compartible por link → ahora es la Etapa 3 (Fase 9).
 - Varios usuarios por tienda con roles (dueña / vendedora).
 - Recordatorios automáticos (WhatsApp Business API).
 - Reportes semanales/mensuales y exportación.
@@ -295,7 +376,7 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 - **Historial de movimientos de stock** (quién, cuándo, por qué).
 - **Ajuste de stock en lote** y **reposición sugerida** según ventas.
 - **Colecciones / temporadas**.
-- Catálogo público compartible por link (ya en Pendientes).
+- Catálogo público compartible por link → Etapa 3 (Fase 9).
 
 ### D. Clientes y seguimiento
 - **Clientes inactivos** ("sin comprar hace 60 días") con mensaje de reactivación listo.

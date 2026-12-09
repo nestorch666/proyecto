@@ -17,6 +17,7 @@ import {
 } from "../../domain/settings";
 import { normalizePhone } from "../../lib/phone";
 import { buildQuoteMessage } from "../../lib/whatsapp";
+import { slugify, validateSlug } from "../publicCatalog/logic";
 import { parseMoneyInput } from "../quote/logic";
 
 /** Marcadores de la plantilla, con su significado (se muestran como chips). */
@@ -32,14 +33,28 @@ export const TEMPLATE_PLACEHOLDERS = [
 ] as const;
 
 /** Lo que edita el formulario: campos de texto, el delivery se escribe en moneda. */
-export type SettingsForm = Omit<SettingsFormValues, "reservationDays"> & {
+export type SettingsForm = Omit<
+  SettingsFormValues,
+  "reservationDays" | "slug" | "whatsappPhone"
+> & {
   /** Texto del campo, ej. "60" o "60,50". */
   defaultDeliveryFee: string;
   reservationDays: number;
+  /** Link del catálogo; "" = sin definir. */
+  slug: string;
+  /** WhatsApp de la tienda como lo escribe la persona; "" = sin definir. */
+  whatsappPhone: string;
 };
 
 export type SettingsErrors = Partial<
-  Record<"storeName" | "defaultDeliveryFee" | "reservationDays", string>
+  Record<
+    | "storeName"
+    | "defaultDeliveryFee"
+    | "reservationDays"
+    | "slug"
+    | "whatsappPhone",
+    string
+  >
 >;
 
 export function localeForCurrency(code: string): string | undefined {
@@ -71,6 +86,18 @@ export function validateSettingsForm(
   ) {
     errors.reservationDays = `Entre ${MIN_RESERVATION_DAYS} y ${MAX_RESERVATION_DAYS} días`;
   }
+  const slug = form.slug.trim().toLowerCase();
+  if (slug === "") {
+    if (form.catalogEnabled) errors.slug = "Escribe el link de tu catálogo";
+  } else {
+    const slugError = validateSlug(slug);
+    if (slugError) errors.slug = slugError;
+  }
+  const phoneText = form.whatsappPhone.trim();
+  const whatsappPhone = phoneText === "" ? null : normalizePhone(phoneText);
+  if (phoneText !== "" && !whatsappPhone) {
+    errors.whatsappPhone = "Revisa el número de WhatsApp";
+  }
   const locale = localeForCurrency(form.currency);
   if (!locale) errors.storeName ??= "Moneda no disponible";
   if (Object.keys(errors).length > 0 || !locale) return { ok: false, errors };
@@ -85,8 +112,30 @@ export function validateSettingsForm(
       reservationDays: form.reservationDays,
       whatsappTemplate: form.whatsappTemplate,
       paymentInfo: form.paymentInfo.trim(),
+      catalogEnabled: form.catalogEnabled,
+      slug: slug === "" ? undefined : slug,
+      whatsappPhone: whatsappPhone ?? undefined,
     },
   };
+}
+
+/** Link sugerido desde el nombre de la tienda; "" si no sale uno válido. */
+export function suggestSlug(storeName: string): string {
+  const base = slugify(storeName);
+  if (base === "") return "";
+  if (validateSlug(base) === null) return base;
+  const withSuffix = slugify(`${base}-tienda`);
+  return validateSlug(withSuffix) === null ? withSuffix : "";
+}
+
+/** Dirección pública del catálogo: `<origen>/c/<slug>`. */
+export function catalogUrl(origin: string, slug: string): string {
+  return `${origin.replace(/\/+$/, "")}/c/${slug}`;
+}
+
+/** Mensaje para compartir el link del catálogo. */
+export function catalogShareMessage(storeName: string, url: string): string {
+  return `Mira el catálogo de ${storeName.trim() || "nuestra tienda"} 👗 ${url}`;
 }
 
 /** Inserta `{key}` en la posición del cursor (o reemplaza la selección). */

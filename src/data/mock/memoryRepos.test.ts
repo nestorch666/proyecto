@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import type { CatalogRequest } from "../../domain/schemas";
 import {
   DuplicatePhoneError,
   InvalidPaymentError,
   InvalidPhoneError,
   NotFoundError,
   OrderTransitionError,
+  RateLimitError,
 } from "../repositories";
 import {
   createMemoryRepos,
@@ -568,5 +570,543 @@ describe("8.8 · importación masiva", () => {
       ]),
     ).rejects.toThrow();
     expect(await repos.customers.list()).toHaveLength(before + 1);
+  });
+});
+
+describe("9.2 · catálogo público", () => {
+  const SLUG = "tienda-demo";
+  const form = (variantId: string, extra: Partial<CatalogRequest> = {}) => ({
+    name: "Ana Visitante",
+    phone: "+50577001122",
+    items: [{ variantId, pack: "dozen" as const, packCount: 2 }],
+    website: "",
+    ...extra,
+  });
+
+  /** Primera variante con stock de un producto activo. */
+  async function pickVariant(repos: MemoryRepos, minStock = 1) {
+    for (const { product, variants } of await repos.products.list()) {
+      const variant = variants.find((v) => v.stock >= minStock);
+      if (product.active && variant) return { product, variant };
+    }
+    throw new Error("sin variante");
+  }
+
+  describe("getCatalog", () => {
+    it("devuelve la tienda y solo prendas activas, con precio de venta", async () => {
+      const repos = make();
+      const catalog = await repos.publicCatalog.getCatalog(SLUG);
+      const all = await repos.products.list();
+      const active = all.filter((p) => p.product.active);
+      expect(catalog.storeName).toBe("Casa Urbana");
+      expect(catalog.whatsappPhone).toBe("+50588880000");
+      expect(catalog.products).toHaveLength(active.length);
+      const first = catalog.products[0];
+      const source = all.find((p) => p.product.id === first?.id);
+      expect(first?.price).toBe(source?.product.price);
+    });
+
+    it("no filtra el stock ni el precio mayorista", async () => {
+      const repos = make();
+      const catalog = await repos.publicCatalog.getCatalog(SLUG);
+      const json = JSON.stringify(catalog);
+      expect(json).not.toContain("wholesalePrice");
+      expect(json).not.toContain('"stock"');
+      expect(json).not.toContain("priceOverride");
+    });
+
+    it("marca disponible / agotado según el stock", async () => {
+      const repos = make();
+      const { variant } = await pickVariant(repos);
+      await repos.products.updateStock(variant.id, 0);
+      const catalog = await repos.publicCatalog.getCatalog(SLUG);
+      const seen = catalog.products
+        .flatMap((p) => p.variants)
+        .find((v) => v.id === variant.id);
+      expect(seen?.available).toBe(false);
+      const other = catalog.products
+        .flatMap((p) => p.variants)
+        .some((v) => v.available);
+      expect(other).toBe(true);
+    });
+
+    it("no incluye prendas inactivas", async () => {
+      const repos = make();
+      const { product, variants } = (await repos.products.list())[0] ?? {};
+      if (!product || !variants) throw new Error("sin producto");
+      await repos.products.save({
+        product: { ...product, active: false },
+        variants,
+      });
+      const catalog = await repos.publicCatalog.getCatalog(SLUG);
+      expect(catalog.products.some((p) => p.id === product.id)).toBe(false);
+    });
+
+    it("link inexistente o catálogo apagado → NotFoundError", async () => {
+      const repos = make();
+      await expect(
+        repos.publicCatalog.getCatalog("otra-tienda"),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      await repos.settings.update({ catalogEnabled: false });
+      await expect(repos.publicCatalog.getCatalog(SLUG)).rejects.toBeInstanceOf(
+        NotFoundError,
+      );
+    });
+
+    it("sin link definido nunca coincide", async () => {
+      const repos = make();
+      await repos.settings.update({ slug: undefined });
+      await expect(repos.publicCatalog.getCatalog("")).rejects.toBeInstanceOf(
+        NotFoundError,
+      );
+    });
+  });
+
+  describe("submitRequest", () => {
+    it("crea un pedido Preguntó del canal catálogo, nuevo y con contacto", async () => {
+      const repos = make();
+      const { variant } = await pickVariant(repos);
+      const before = (await repos.orders.list()).length;
+      const receipt = await repos.publicCatalog.submitRequest(
+        SLUG,
+        form(variant.id),
+      );
+      const orders = await repos.orders.list();
+      expect(orders).toHaveLength(before + 1);
+      const order = orders.find((o) => o.number === receipt.orderNumber);
+      expect(order).toMatchObject({
+        status: "inquiry",
+        channel: "catalogo",
+        contactName: "Ana Visitante",
+        contactPhone: "+50577001122",
+        paidAmount: 0,
+        deliveryFee: 0,
+        discount: 0,
+      });
+      expect(order?.customerId).toBeUndefined();
+      expect(order?.seenAt).toBeUndefined();
+      expect((await repos.orders.list("inquiry")).map((o) => o.id)).toContain(
+        order?.id,
+      );
+    });
+
+    it("guarda la presentación y las unidades (2 docenas = 24)", async () => {
+      const repos = make();
+      const { variant } = await pickVariant(repos);
+      const { orderNumber } = await repos.publicCatalog.submitRequest(
+        SLUG,
+        form(variant.id),
+      );
+      const order = (await repos.orders.list()).find(
+        (o) => o.number === orderNumber,
+      );
+      expect(order?.items).toHaveLength(1);
+      expect(order?.items[0]).toMatchObject({
+        variantId: variant.id,
+        qty: 24,
+        pack: "dozen",
+        packCount: 2,
+      });
+    });
+
+    it("usa el precio de venta (nunca el mayorista) y calcula el total", async () => {
+      const repos = make();
+      const { product, variant } = await pickVariant(repos);
+      const { orderNumber } = await repos.publicCatalog.submitRequest(
+        SLUG,
+        form(variant.id),
+      );
+      const order = (await repos.orders.list()).find(
+        (o) => o.number === orderNumber,
+      );
+      const expected = variant.priceOverride ?? product.price;
+      expect(order?.items[0]?.snapshot.unitPrice).toBe(expected);
+      expect(order?.total).toBe(expected * 24);
+    });
+
+    it("no aparta ni descuenta stock", async () => {
+      const repos = make();
+      const { variant } = await pickVariant(repos);
+      const before = await stockOf(repos, variant.id);
+      await repos.publicCatalog.submitRequest(SLUG, form(variant.id));
+      expect(await stockOf(repos, variant.id)).toBe(before);
+    });
+
+    it("acepta pedir más de lo que hay (el ajuste es al cotizar)", async () => {
+      const repos = make();
+      const { variant } = await pickVariant(repos);
+      await repos.products.updateStock(variant.id, 2);
+      await expect(
+        repos.publicCatalog.submitRequest(SLUG, form(variant.id)),
+      ).resolves.toBeTruthy();
+      expect(await stockOf(repos, variant.id)).toBe(2);
+    });
+
+    it("teléfono de un cliente existente: se vincula sin cambiar sus datos", async () => {
+      const repos = make();
+      const { variant } = await pickVariant(repos);
+      const [customer] = await repos.customers.list();
+      if (!customer) throw new Error("sin cliente");
+      const { orderNumber } = await repos.publicCatalog.submitRequest(
+        SLUG,
+        form(variant.id, { name: "Otro Nombre", phone: customer.phone }),
+      );
+      const order = (await repos.orders.list()).find(
+        (o) => o.number === orderNumber,
+      );
+      expect(order?.customerId).toBe(customer.id);
+      expect(order?.contactName).toBe("Otro Nombre");
+      expect(await repos.customers.get(customer.id)).toEqual(customer);
+    });
+
+    it("teléfono nuevo: no crea cliente", async () => {
+      const repos = make();
+      const { variant } = await pickVariant(repos);
+      const before = (await repos.customers.list()).length;
+      await repos.publicCatalog.submitRequest(SLUG, form(variant.id));
+      expect(await repos.customers.list()).toHaveLength(before);
+    });
+
+    it("el correlativo sigue al de los pedidos normales", async () => {
+      const repos = make();
+      const { variant } = await pickVariant(repos);
+      const a = await repos.publicCatalog.submitRequest(SLUG, form(variant.id));
+      const b = await repos.publicCatalog.submitRequest(SLUG, form(variant.id));
+      expect(a.orderNumber).toBe("#0022");
+      expect(b.orderNumber).toBe("#0023");
+    });
+
+    it("campo trampa lleno: responde igual pero no guarda nada", async () => {
+      const repos = make();
+      const { variant } = await pickVariant(repos);
+      const before = (await repos.orders.list()).length;
+      const receipt = await repos.publicCatalog.submitRequest(
+        SLUG,
+        form(variant.id, { website: "http://spam" }),
+      );
+      expect(receipt.orderNumber).toMatch(/^#\d{4,}$/);
+      expect(await repos.orders.list()).toHaveLength(before);
+    });
+
+    describe("límites por hora (9.5)", () => {
+      let clock = NOW;
+      const makeClocked = () => {
+        clock = NOW;
+        let n = 0;
+        return createMemoryRepos({
+          storage: null,
+          latencyMs: 0,
+          now: () => clock,
+          idFactory: () => `lim_${++n}`,
+        });
+      };
+
+      it("un teléfono envía 3 por hora; la 4.ª → RateLimitError('phone') y no guarda", async () => {
+        const repos = makeClocked();
+        const { variant } = await pickVariant(repos);
+        for (let i = 0; i < 3; i++) {
+          await repos.publicCatalog.submitRequest(SLUG, form(variant.id));
+        }
+        const before = (await repos.orders.list()).length;
+        const err = await repos.publicCatalog
+          .submitRequest(SLUG, form(variant.id))
+          .catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(RateLimitError);
+        expect((err as RateLimitError).scope).toBe("phone");
+        expect(await repos.orders.list()).toHaveLength(before);
+      });
+
+      it("otro teléfono sí puede, y pasada la hora el mismo vuelve a poder", async () => {
+        const repos = makeClocked();
+        const { variant } = await pickVariant(repos);
+        for (let i = 0; i < 3; i++) {
+          await repos.publicCatalog.submitRequest(SLUG, form(variant.id));
+        }
+        await expect(
+          repos.publicCatalog.submitRequest(
+            SLUG,
+            form(variant.id, { phone: "+50577009999" }),
+          ),
+        ).resolves.toBeDefined();
+        clock = new Date(NOW.getTime() + 61 * 60_000);
+        await expect(
+          repos.publicCatalog.submitRequest(SLUG, form(variant.id)),
+        ).resolves.toBeDefined();
+      });
+
+      it("la tienda recibe como máximo 60 por hora aunque cambien de teléfono", async () => {
+        const repos = makeClocked();
+        const { variant } = await pickVariant(repos);
+        for (let i = 0; i < 60; i++) {
+          await repos.publicCatalog.submitRequest(
+            SLUG,
+            form(variant.id, {
+              phone: `+5057700${String(i).padStart(4, "0")}`,
+            }),
+          );
+        }
+        const err = await repos.publicCatalog
+          .submitRequest(SLUG, form(variant.id, { phone: "+50577990000" }))
+          .catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(RateLimitError);
+        expect((err as RateLimitError).scope).toBe("store");
+      });
+
+      it("el campo trampa y los pedidos que no son del catálogo no cuentan", async () => {
+        const repos = makeClocked();
+        const { variant } = await pickVariant(repos);
+        for (let i = 0; i < 5; i++) {
+          await repos.publicCatalog.submitRequest(
+            SLUG,
+            form(variant.id, { website: "http://spam" }),
+          );
+        }
+        for (let i = 0; i < 3; i++) {
+          await repos.publicCatalog.submitRequest(SLUG, form(variant.id));
+        }
+        await expect(
+          repos.publicCatalog.submitRequest(SLUG, form(variant.id)),
+        ).rejects.toBeInstanceOf(RateLimitError);
+      });
+    });
+
+    it("catálogo apagado o link ajeno → NotFoundError y no guarda", async () => {
+      const repos = make();
+      const { variant } = await pickVariant(repos);
+      const before = (await repos.orders.list()).length;
+      await expect(
+        repos.publicCatalog.submitRequest("otra-tienda", form(variant.id)),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      await repos.settings.update({ catalogEnabled: false });
+      await expect(
+        repos.publicCatalog.submitRequest(SLUG, form(variant.id)),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect(await repos.orders.list()).toHaveLength(before);
+    });
+
+    it("variante inexistente o de una prenda inactiva → NotFoundError", async () => {
+      const repos = make();
+      await expect(
+        repos.publicCatalog.submitRequest(SLUG, form("no-existe")),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      const { product, variant } = await pickVariant(repos);
+      const all = await repos.products.get(product.id);
+      await repos.products.save({
+        product: { ...all.product, active: false },
+        variants: all.variants,
+      });
+      await expect(
+        repos.publicCatalog.submitRequest(SLUG, form(variant.id)),
+      ).rejects.toBeInstanceOf(NotFoundError);
+    });
+
+    it("rechaza solicitudes que rompen los límites", async () => {
+      const repos = make();
+      const { variant } = await pickVariant(repos);
+      const before = (await repos.orders.list()).length;
+      const tooMany = {
+        items: [
+          { variantId: variant.id, pack: "dozen" as const, packCount: 20 },
+          { variantId: variant.id, pack: "unit" as const, packCount: 1 },
+        ],
+      };
+      await expect(
+        repos.publicCatalog.submitRequest(SLUG, form(variant.id, tooMany)),
+      ).rejects.toThrow();
+      await expect(
+        repos.publicCatalog.submitRequest(
+          SLUG,
+          form(variant.id, { items: [] }),
+        ),
+      ).rejects.toThrow();
+      await expect(
+        repos.publicCatalog.submitRequest(
+          SLUG,
+          form(variant.id, { name: "A" }),
+        ),
+      ).rejects.toThrow();
+      expect(await repos.orders.list()).toHaveLength(before);
+    });
+  });
+
+  describe("convertir la solicitud en cotización (update)", () => {
+    it("conserva el contacto y el canal; el resto es una cotización normal", async () => {
+      const repos = make();
+      const { variant } = await pickVariant(repos, 2);
+      const { orderNumber } = await repos.publicCatalog.submitRequest(
+        SLUG,
+        form(variant.id, {
+          items: [{ variantId: variant.id, pack: "unit", packCount: 1 }],
+        }),
+      );
+      const request = (await repos.orders.list()).find(
+        (o) => o.number === orderNumber,
+      );
+      if (!request) throw new Error("sin solicitud");
+      const quoted = await repos.orders.update(request.id, {
+        channel: "catalogo",
+        status: "quoted",
+        items: [{ variantId: variant.id, qty: 2 }],
+      });
+      expect(quoted.id).toBe(request.id);
+      expect(quoted.status).toBe("quoted");
+      expect(quoted.number).toBe(orderNumber);
+      expect(quoted.contactName).toBe("Ana Visitante");
+      expect(quoted.contactPhone).toBe("+50577001122");
+      expect(quoted.items[0]?.qty).toBe(2);
+    });
+
+    it("apartar una solicitud descuenta stock como cualquier pedido", async () => {
+      const repos = make();
+      const { variant } = await pickVariant(repos, 2);
+      const before = await stockOf(repos, variant.id);
+      const { orderNumber } = await repos.publicCatalog.submitRequest(
+        SLUG,
+        form(variant.id, {
+          items: [{ variantId: variant.id, pack: "unit", packCount: 2 }],
+        }),
+      );
+      const request = (await repos.orders.list()).find(
+        (o) => o.number === orderNumber,
+      );
+      if (!request) throw new Error("sin solicitud");
+      await repos.orders.transition(request.id, "reserved");
+      expect(await stockOf(repos, variant.id)).toBe(before - 2);
+    });
+  });
+
+  it("las solicitudes sobreviven a una recarga (persistencia)", async () => {
+    const storage = fakeStorage();
+    const repos = make(storage);
+    const { variant } = await pickVariant(repos);
+    const { orderNumber } = await repos.publicCatalog.submitRequest(
+      SLUG,
+      form(variant.id),
+    );
+    const again = make(storage);
+    const order = (await again.orders.list()).find(
+      (o) => o.number === orderNumber,
+    );
+    expect(order?.items[0]?.pack).toBe("dozen");
+    expect(order?.contactPhone).toBe("+50577001122");
+  });
+
+  it("datos guardados antes de la Etapa 3 (sin campos nuevos) siguen cargando", async () => {
+    const storage = fakeStorage();
+    const seed = createSeed(NOW);
+    const {
+      catalogEnabled: _a,
+      slug: _b,
+      whatsappPhone: _c,
+      ...old
+    } = seed.settings;
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: 1, data: { ...seed, settings: old } }),
+    );
+    const repos = make(storage);
+    const settings = await repos.settings.get();
+    expect(settings.catalogEnabled).toBe(false);
+    expect(settings.slug).toBeUndefined();
+    expect(await repos.metrics.counts()).toMatchObject({ orders: 21 });
+  });
+});
+
+describe("9.4a · marcar vista y vincular cliente", () => {
+  const SLUG = "tienda-demo";
+
+  async function newRequest(repos: MemoryRepos, phone = "+50577001122") {
+    const [first] = await repos.products.list();
+    const variant = first?.variants.find((v) => v.stock > 0);
+    if (!variant) throw new Error("sin variante");
+    const { orderNumber } = await repos.publicCatalog.submitRequest(SLUG, {
+      name: "Ana Visitante",
+      phone,
+      items: [{ variantId: variant.id, pack: "dozen", packCount: 2 }],
+      website: "",
+    });
+    const order = (await repos.orders.list()).find(
+      (o) => o.number === orderNumber,
+    );
+    if (!order) throw new Error("sin pedido");
+    return order;
+  }
+
+  it("markSeen escribe la fecha y no toca nada más", async () => {
+    const repos = make();
+    const order = await newRequest(repos);
+    expect(order.seenAt).toBeUndefined();
+    const seen = await repos.orders.markSeen(order.id);
+    expect(seen.seenAt).toBe(NOW.toISOString());
+    expect({ ...seen, seenAt: undefined, updatedAt: "" }).toEqual({
+      ...order,
+      seenAt: undefined,
+      updatedAt: "",
+    });
+  });
+
+  it("markSeen es idempotente: no vuelve a escribir una solicitud ya vista", async () => {
+    let tick = 0;
+    const repos = createMemoryRepos({
+      storage: null,
+      latencyMs: 0,
+      now: () => new Date(NOW.getTime() + tick * 60_000),
+      idFactory: () => `n_${++tick}`,
+    });
+    const order = await newRequest(repos);
+    const first = await repos.orders.markSeen(order.id);
+    tick += 10;
+    const second = await repos.orders.markSeen(order.id);
+    expect(second.seenAt).toBe(first.seenAt);
+    expect(second.updatedAt).toBe(first.updatedAt);
+  });
+
+  it("markSeen de un pedido inexistente → NotFoundError", async () => {
+    await expect(make().orders.markSeen("no-existe")).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+  });
+
+  it("setCustomer vincula y conserva prendas, presentación y contacto", async () => {
+    const repos = make();
+    const order = await newRequest(repos);
+    const [customer] = await repos.customers.list();
+    if (!customer) throw new Error("sin cliente");
+    const linked = await repos.orders.setCustomer(order.id, customer.id);
+    expect(linked.customerId).toBe(customer.id);
+    expect(linked.items).toEqual(order.items);
+    expect(linked.items[0]).toMatchObject({ pack: "dozen", packCount: 2 });
+    expect(linked.contactName).toBe("Ana Visitante");
+    expect(linked.status).toBe("inquiry");
+    expect(linked.total).toBe(order.total);
+  });
+
+  it("setCustomer con pedido o cliente inexistente → NotFoundError y no cambia nada", async () => {
+    const repos = make();
+    const order = await newRequest(repos);
+    await expect(
+      repos.orders.setCustomer(order.id, "no-existe"),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      repos.orders.setCustomer("no-existe", "c"),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect((await repos.orders.get(order.id)).customerId).toBeUndefined();
+  });
+
+  it("cotizar una solicitud (update) conserva el cliente vinculado y el contacto", async () => {
+    const repos = make();
+    const order = await newRequest(repos);
+    const [customer] = await repos.customers.list();
+    if (!customer) throw new Error("sin cliente");
+    await repos.orders.setCustomer(order.id, customer.id);
+    const quoted = await repos.orders.update(order.id, {
+      customerId: customer.id,
+      channel: "catalogo",
+      status: "quoted",
+      items: order.items.map((i) => ({ variantId: i.variantId, qty: 2 })),
+    });
+    expect(quoted.customerId).toBe(customer.id);
+    expect(quoted.contactPhone).toBe("+50577001122");
+    expect(quoted.channel).toBe("catalogo");
   });
 });

@@ -1,4 +1,10 @@
-import type { OrderChannel, OrderStatus, PaymentMethod } from "./schemas";
+import {
+  CATALOG_PACK_UNITS,
+  type CatalogPack,
+  type OrderChannel,
+  type OrderStatus,
+  type PaymentMethod,
+} from "./schemas";
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   inquiry: "Preguntó",
@@ -13,6 +19,7 @@ export const ORDER_CHANNEL_LABELS: Record<OrderChannel, string> = {
   instagram: "Instagram",
   facebook: "Facebook",
   tienda: "Tienda",
+  catalogo: "Catálogo",
 };
 
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
@@ -21,6 +28,36 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   pago_movil: "Pago móvil",
   otro: "Otro",
 };
+
+/** Presentaciones del catálogo público: [singular, plural, unidades]. */
+export const CATALOG_PACK_LABELS: Record<
+  CatalogPack,
+  { singular: string; plural: string; units: number }
+> = {
+  unit: {
+    singular: "unidad",
+    plural: "unidades",
+    units: CATALOG_PACK_UNITS.unit,
+  },
+  third: {
+    singular: "tercio",
+    plural: "tercios",
+    units: CATALOG_PACK_UNITS.third,
+  },
+  half_dozen: {
+    singular: "media docena",
+    plural: "medias docenas",
+    units: CATALOG_PACK_UNITS.half_dozen,
+  },
+  dozen: {
+    singular: "docena",
+    plural: "docenas",
+    units: CATALOG_PACK_UNITS.dozen,
+  },
+};
+
+/** Nota junto al precio del catálogo público (el mayorista se aplica al cotizar). */
+export const CATALOG_PRICE_NOTE = "Por cantidad te damos precio especial";
 
 export const CUSTOMER_TAG_LABELS: Record<string, string> = {
   minorista: "Minorista",

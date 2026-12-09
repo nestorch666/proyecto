@@ -1,6 +1,7 @@
 import { Home, Plus, Shirt, ShoppingBag, Users } from "lucide-react";
 import { NavLink, Outlet } from "react-router";
 import { SignOutButton } from "../features/auth/components/SignOutButton";
+import { useNewCatalogRequests } from "../features/orders/hooks";
 
 const items = [
   { to: "/", label: "Inicio", icon: Home, end: true },
@@ -11,6 +12,7 @@ const items = [
 ] as const;
 
 export function AppShell() {
+  const newRequests = useNewCatalogRequests().data?.length ?? 0;
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-white shadow-sm">
       <header className="sticky top-0 z-10 flex h-14 items-center border-b border-neutral-200 bg-white px-4">
@@ -50,8 +52,26 @@ export function AppShell() {
                     </>
                   ) : (
                     <>
-                      <Icon size={22} aria-hidden />
+                      <span className="relative">
+                        <Icon size={22} aria-hidden />
+                        {to === "/pedidos" && newRequests > 0 && (
+                          <span
+                            aria-hidden
+                            className="absolute -right-3 -top-2 min-w-5 rounded-full bg-pink-600 px-1 text-center text-[11px] font-bold leading-5 text-white"
+                          >
+                            {newRequests}
+                          </span>
+                        )}
+                      </span>
                       {label}
+                      {to === "/pedidos" && newRequests > 0 && (
+                        <span className="sr-only">
+                          , {newRequests}{" "}
+                          {newRequests === 1
+                            ? "solicitud nueva"
+                            : "solicitudes nuevas"}
+                        </span>
+                      )}
                     </>
                   )
                 }

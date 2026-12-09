@@ -101,6 +101,9 @@ export function settingsFromRow(row: Tables<"settings">): StoreSettings {
     whatsappTemplate: row.whatsapp_template,
     reservationDays: row.reservation_days,
     paymentInfo: row.payment_info,
+    catalogEnabled: row.catalog_enabled,
+    slug: row.slug ?? undefined,
+    whatsappPhone: row.whatsapp_phone ?? undefined,
   });
 }
 
@@ -113,6 +116,9 @@ export function settingsToUpdate(s: StoreSettings): TablesUpdate<"settings"> {
     whatsapp_template: s.whatsappTemplate,
     reservation_days: s.reservationDays,
     payment_info: s.paymentInfo,
+    catalog_enabled: s.catalogEnabled,
+    slug: s.slug ?? null,
+    whatsapp_phone: s.whatsappPhone ?? null,
   };
 }
 
@@ -174,6 +180,8 @@ export function orderFromRow(row: OrderRow): Order {
         unitPrice: i.unit_price,
       },
       qty: i.qty,
+      pack: i.pack ?? undefined,
+      packCount: i.pack_count ?? undefined,
     }));
   return OrderSchema.parse({
     id: row.id,
@@ -187,6 +195,9 @@ export function orderFromRow(row: OrderRow): Order {
     total: row.total,
     paidAmount: row.paid_amount,
     dueDate: row.due_date ?? undefined,
+    contactName: row.contact_name ?? undefined,
+    contactPhone: row.contact_phone ?? undefined,
+    seenAt: row.seen_at ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     statusChangedAt: row.status_changed_at,

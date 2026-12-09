@@ -4,9 +4,11 @@ import { cx } from "./cx";
 type Props = InputHTMLAttributes<HTMLInputElement> & {
   label?: string;
   error?: string;
+  /** Ayuda corta bajo el campo. */
+  hint?: string;
 };
 
-export function Input({ label, error, className, id, ...rest }: Props) {
+export function Input({ label, error, hint, className, id, ...rest }: Props) {
   const auto = useId();
   const inputId = id ?? auto;
   return (
@@ -22,7 +24,9 @@ export function Input({ label, error, className, id, ...rest }: Props) {
       <input
         id={inputId}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${inputId}-err` : undefined}
+        aria-describedby={
+          error ? `${inputId}-err` : hint ? `${inputId}-hint` : undefined
+        }
         className={cx(
           "min-h-12 rounded-xl border bg-white px-4 text-base outline-none focus:ring-2 focus:ring-pink-500",
           error ? "border-red-600" : "border-neutral-300",
@@ -30,6 +34,14 @@ export function Input({ label, error, className, id, ...rest }: Props) {
         )}
         {...rest}
       />
+      {hint && !error && (
+        <p
+          id={`${inputId}-hint`}
+          className="break-all text-sm text-neutral-600"
+        >
+          {hint}
+        </p>
+      )}
       {error && (
         <p id={`${inputId}-err`} className="text-sm text-red-700">
           {error}

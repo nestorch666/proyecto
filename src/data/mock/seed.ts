@@ -43,6 +43,10 @@ export const SEED_SETTINGS: StoreSettings = {
   reservationDays: 7,
   paymentInfo:
     "Transferencia a Casa Urbana\nBAC cuenta 3012-4455-66 (C$)\nPago móvil: 8888-0000",
+  // La demo trae el catálogo público activo para poder probarlo en /c/tienda-demo.
+  catalogEnabled: true,
+  slug: "tienda-demo",
+  whatsappPhone: "+50588880000",
 };
 
 // ---------------------------------------------------------------- Productos

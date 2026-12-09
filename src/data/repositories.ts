@@ -2,6 +2,8 @@ import type { DashboardMetrics } from "../domain/metrics";
 import type { TransitionError } from "../domain/orderStatus";
 import type { DiscountInput } from "../domain/pricing";
 import type {
+  CatalogReceipt,
+  CatalogRequest,
   Customer,
   Order,
   OrderChannel,
@@ -9,6 +11,7 @@ import type {
   Payment,
   PaymentMethod,
   Product,
+  PublicCatalog,
   StoreSettings,
   Variant,
 } from "../domain/schemas";
@@ -96,6 +99,16 @@ export interface OrdersRepo {
   update(orderId: string, input: CreateOrderInput): Promise<Order>;
   /** Único punto que mueve stock (en Etapa 2: RPC atómica). */
   transition(orderId: string, to: OrderStatus): Promise<Order>;
+  /**
+   * Marca una solicitud del catálogo como vista (`seenAt` = ahora). Si ya estaba vista
+   * no cambia nada. No toca estado, stock ni prendas.
+   */
+  markSeen(orderId: string): Promise<Order>;
+  /**
+   * Vincula (o cambia) el cliente de un pedido sin tocar nada más: conserva prendas,
+   * presentación, contacto y estado. `NotFoundError` si el pedido o el cliente no existen.
+   */
+  setCustomer(orderId: string, customerId: string): Promise<Order>;
   listPayments(orderId: string): Promise<Payment[]>;
   addPayment(orderId: string, input: PaymentInput): Promise<Order>;
 }
@@ -111,12 +124,28 @@ export interface MetricsRepo {
   dashboard(): Promise<DashboardMetrics>;
 }
 
+/**
+ * Catálogo público (Etapa 3): lo usa una persona SIN sesión. Solo estos dos métodos;
+ * en Supabase serán dos funciones RPC abiertas al público (9.5).
+ */
+export interface PublicCatalogRepo {
+  /** Prendas activas con precio de venta y disponible/agotado. `NotFoundError` si el link no existe o está apagado. */
+  getCatalog(slug: string): Promise<PublicCatalog>;
+  /**
+   * Registra la solicitud como pedido "Preguntó" (canal catálogo). No aparta stock.
+   * Si el teléfono ya es de un cliente se vincula sin modificar sus datos.
+   * `RateLimitError` si el teléfono (3/hora) o la tienda (60/hora) superan el límite.
+   */
+  submitRequest(slug: string, request: CatalogRequest): Promise<CatalogReceipt>;
+}
+
 export type Repositories = {
   products: ProductsRepo;
   customers: CustomersRepo;
   orders: OrdersRepo;
   settings: SettingsRepo;
   metrics: MetricsRepo;
+  publicCatalog: PublicCatalogRepo;
 };
 
 // ------------------------------------------------------------------ Errores
@@ -142,6 +171,18 @@ export class InvalidPhoneError extends Error {
   constructor() {
     super("Teléfono inválido");
     this.name = "InvalidPhoneError";
+  }
+}
+
+/** Demasiadas solicitudes seguidas del mismo teléfono o a la misma tienda. */
+export class RateLimitError extends Error {
+  constructor(readonly scope: "phone" | "store") {
+    super(
+      scope === "phone"
+        ? "Ya enviaste varias solicitudes. Intenta de nuevo en un rato."
+        : "La tienda recibió muchas solicitudes. Intenta de nuevo en un rato.",
+    );
+    this.name = "RateLimitError";
   }
 }
 

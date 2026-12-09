@@ -419,7 +419,7 @@ describe("5.4 · draftFromOrder", () => {
     ]);
     expect(skipped).toEqual([
       "Jean (M, Azul): sin stock",
-      "Jean (M, Azul): solo 2 disponibles",
+      "Jean (M, Azul): pidió 3, hay 2",
       "Jean (M, Azul): sin stock",
     ]);
     expect(draft.customer).toBeNull();

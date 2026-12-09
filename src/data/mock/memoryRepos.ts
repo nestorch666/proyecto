@@ -7,6 +7,10 @@ import {
   unitPrice,
 } from "../../domain/pricing";
 import {
+  CATALOG_LIMITS,
+  CATALOG_PACK_UNITS,
+  type CatalogRequest,
+  CatalogRequestSchema,
   type Customer,
   CustomerSchema,
   type Order,
@@ -15,6 +19,7 @@ import {
   PaymentSchema,
   type Product,
   ProductSchema,
+  type PublicProduct,
   StoreSettingsSchema,
   type Variant,
   VariantSchema,
@@ -27,6 +32,7 @@ import {
   InvalidPhoneError,
   NotFoundError,
   OrderTransitionError,
+  RateLimitError,
   type Repositories,
 } from "../repositories";
 import { createSeed, type SeedData } from "./seed";
@@ -344,6 +350,9 @@ export function createMemoryRepos(
       discount: pricing.discount,
       total: pricing.total,
       paidAmount: alreadyPaid + (initialPayment?.amount ?? 0),
+      contactName: existing?.contactName,
+      contactPhone: existing?.contactPhone,
+      seenAt: existing?.seenAt,
       dueDate:
         status === "reserved"
           ? (input.dueDate ??
@@ -389,6 +398,21 @@ export function createMemoryRepos(
     create: (input) => write(() => placeOrder(input)),
     update: (orderId, input) =>
       write(() => placeOrder(input, find(state.orders, orderId, "Pedido"))),
+    markSeen: (orderId) =>
+      write(() => {
+        const order = find(state.orders, orderId, "Pedido");
+        // Ya vista: no se vuelve a escribir (ni cambia `updatedAt`).
+        if (!order.seenAt) order.seenAt = now().toISOString();
+        return order;
+      }),
+    setCustomer: (orderId, customerId) =>
+      write(() => {
+        const order = find(state.orders, orderId, "Pedido");
+        find(state.customers, customerId, "Cliente");
+        order.customerId = customerId;
+        order.updatedAt = now().toISOString();
+        return order;
+      }),
     transition: (orderId, to) =>
       write(() => {
         const order = find(state.orders, orderId, "Pedido");
@@ -480,12 +504,126 @@ export function createMemoryRepos(
       ),
   };
 
+  // -------------------------------------------------------- Catálogo público
+  /** Ajustes del catálogo si el link existe y está activo; si no, `NotFoundError`. */
+  function openCatalog(slug: string) {
+    const s = state.settings;
+    if (!s.catalogEnabled || !s.slug || s.slug !== slug) {
+      throw new NotFoundError("Catálogo", slug);
+    }
+    return s;
+  }
+
+  const publicCatalog: Repositories["publicCatalog"] = {
+    getCatalog: (slug) =>
+      read(() => {
+        const s = openCatalog(slug);
+        const products: PublicProduct[] = [...state.products]
+          .filter((p) => p.active)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .map((p) => ({
+            id: p.id,
+            name: p.name,
+            category: p.category,
+            photoUrl: p.photoUrl,
+            price: p.price,
+            variants: variantsOf(p.id).map((v) => ({
+              id: v.id,
+              size: v.size,
+              color: v.color,
+              available: v.stock > 0,
+            })),
+          }));
+        return {
+          storeName: s.storeName,
+          currency: s.currency,
+          locale: s.locale,
+          whatsappPhone: s.whatsappPhone,
+          products,
+        };
+      }),
+    submitRequest: (slug, input) =>
+      write(() => {
+        openCatalog(slug);
+        const request: CatalogRequest = CatalogRequestSchema.parse(input);
+        const phone = normalizePhone(request.phone);
+        if (!phone) throw new InvalidPhoneError();
+        // Campo trampa lleno = bot: se responde igual que si hubiera funcionado,
+        // pero no se guarda nada.
+        if (request.website.trim() !== "") {
+          return { orderNumber: nextOrderNumber() };
+        }
+
+        // Límites por hora (los mismos que aplica la base): por teléfono y por tienda.
+        const since = now().getTime() - 60 * 60_000;
+        const recent = state.orders.filter(
+          (o) => o.channel === "catalogo" && Date.parse(o.createdAt) > since,
+        );
+        if (
+          recent.filter((o) => o.contactPhone === phone).length >=
+          CATALOG_LIMITS.perPhonePerHour
+        ) {
+          throw new RateLimitError("phone");
+        }
+        if (recent.length >= CATALOG_LIMITS.perStorePerHour) {
+          throw new RateLimitError("store");
+        }
+
+        const items = request.items.map((line) => {
+          const variant = find(state.variants, line.variantId, "Variante");
+          const product = find(state.products, variant.productId, "Producto");
+          if (!product.active) throw new NotFoundError("Producto", product.id);
+          return {
+            variantId: variant.id,
+            snapshot: {
+              productName: product.name,
+              size: variant.size,
+              color: variant.color,
+              // Precio de venta: el mayorista se aplica al cotizar.
+              unitPrice: unitPrice(product, variant, false),
+            },
+            qty: line.packCount * CATALOG_PACK_UNITS[line.pack],
+            pack: line.pack,
+            packCount: line.packCount,
+          };
+        });
+        const pricing = computePricing({
+          lines: items.map((i) => ({
+            unitPrice: i.snapshot.unitPrice,
+            qty: i.qty,
+          })),
+        });
+        const stamp = now().toISOString();
+        const order: Order = OrderSchema.parse({
+          id: newId(),
+          number: nextOrderNumber(),
+          // Si el teléfono ya es cliente se vincula; sus datos no se tocan.
+          customerId: findByPhoneSync(phone)?.id,
+          status: "inquiry",
+          channel: "catalogo",
+          items,
+          deliveryFee: pricing.deliveryFee,
+          discount: pricing.discount,
+          total: pricing.total,
+          paidAmount: 0,
+          contactName: request.name,
+          contactPhone: phone,
+          createdAt: stamp,
+          updatedAt: stamp,
+          statusChangedAt: stamp,
+        });
+        state.orders.push(order);
+        return { orderNumber: order.number };
+      }),
+  };
+
   return {
     products,
     customers,
     orders,
     settings,
     metrics,
+    publicCatalog,
     reset: async () => {
       await sleep(latency);
       state = seedFactory(now());
