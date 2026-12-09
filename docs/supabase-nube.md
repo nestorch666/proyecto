@@ -5,7 +5,7 @@ Guía de la tarea 8.3. Solo hace falta hacerla una vez por proyecto.
 ## 1. Crear las tablas (SQL Editor)
 
 En Supabase: **SQL Editor → New query**. Pega y ejecuta (**Run**) **uno por uno y en este orden**
-el contenido de estos archivos (si ya corriste 0001–0004, solo falta el 5) de `supabase/migrations/`:
+el contenido de estos archivos (si ya corriste las anteriores, pega solo las que falten) de `supabase/migrations/`:
 
 | # | Archivo | Qué hace |
 |---|---|---|
@@ -16,6 +16,14 @@ el contenido de estos archivos (si ya corriste 0001–0004, solo falta el 5) de 
 | 5 | `0005_storage.sql` | Fotos de prendas: bucket público `product-photos` y permisos por tienda (8.4) |
 | 6 | `0006_metrics.sql` | Métricas del Inicio: función `dashboard_metrics` en la zona horaria de la tienda (8.7) |
 | 7 | `0007_import.sql` | Importación por CSV: funciones `import_catalog` e `import_customers` (todo o nada, 8.8) |
+| 8 | `0008_catalog_columns.sql` | Catálogo público, parte 1: columnas nuevas (link, WhatsApp, contacto de la solicitud, presentaciones) y el canal `catalogo` (9.2) |
+| 9 | `0009_public_catalog.sql` | Catálogo público, parte 2: funciones abiertas al público `public_catalog` y `submit_catalog_request`, límites anti-spam, `mark_order_seen` y `set_order_customer` (9.5) |
+
+**0008 y 0009 se ejecutan en consultas separadas** (Postgres no deja usar un valor de enum recién
+agregado en la misma transacción). Al correr 0009 el editor avisa de una "operación destructiva"
+por un `drop trigger`: es esperado, confirma. Después pega las consultas de verificación que están
+comentadas al final de 0009; la primera debe devolver **exactamente** `public_catalog` y
+`submit_catalog_request` (son las únicas funciones que el público sin sesión puede ejecutar).
 
 **No pegues** `supabase/seed.sql` (es solo para desarrollo local y está vacío) ni nada de
 `supabase/tests/` (son pruebas para la base local). Cada archivo debe terminar con
