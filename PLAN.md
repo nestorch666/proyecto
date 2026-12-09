@@ -250,6 +250,8 @@ Prueba manual siempre en viewport móvil 390×844 (DevTools).
 - [ ] **8.9b Producción: despliegue y tienda piloto** (la hace una persona; sigue `docs/operacion.md` §3 y §9)
   - Objetivo: migraciones 0006 y 0007 en la nube, variables de Production en Vercel, pruebas de humo contra la URL real, copias de seguridad activas y una tienda piloto usando la app (= tarea 7.4).
   - Listo: tienda piloto usando la app en producción una semana; incidencias anotadas en `docs/operacion.md`.
+  - Avance (hecho por la persona dueña): migraciones 0006 y 0007 aplicadas en la nube, variables de Production configuradas en Vercel, pruebas de humo (`npm run test:smoke` con `SMOKE_URL`) ejecutadas y copias de seguridad activas.
+  - Falta: prueba manual del flujo completo en producción (§9), restauración de prueba de un `pg_dump` en un proyecto aparte (checklist de salida) y la semana con la tienda piloto. La sesión de validación (7.4) queda pendiente por decisión de la persona; la piloto depende de ella.
 
 ---
 
