@@ -27,4 +27,7 @@ export type SettingsFormValues = Pick<
   | "reservationDays"
   | "whatsappTemplate"
   | "paymentInfo"
+  | "catalogEnabled"
+  | "slug"
+  | "whatsappPhone"
 >;

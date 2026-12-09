@@ -306,10 +306,12 @@ Decisiones acordadas:
   - Hecho: insignia "Nuevo" y contador en Pedidos, sección Contacto (llamar, WhatsApp, vincular/guardar cliente), cotización con el contacto, marcado como vista al abrir. Verificado: typecheck, lint, 390 tests, build y 17 e2e (2 nuevos, con mutación que los hace fallar); 390×844 sin desborde ni errores de consola; el teléfono del contacto mide ≥ 44 px.
   - Listo: una solicitud de la demo se ve como nueva (insignia y conteo), al abrirla deja de contar como nueva, se guarda o vincula al cliente y se convierte en cotización con prendas y cantidades precargadas.
 
-- [ ] **9.4b Recepción en el CRM: Inicio y Ajustes**
+- [x] **9.4b Recepción en el CRM: Inicio y Ajustes**
   - Objetivo: tarjeta "Solicitudes del catálogo" en Inicio (las 3 más recientes con nombre, prendas y antigüedad; visible si el catálogo está activo o hay solicitudes); Ajustes → "Catálogo público": activar/desactivar, link (sugerido desde el nombre de la tienda y editable con `validateSlug`), WhatsApp de la tienda, copiar link, compartir (hoja del celular o WhatsApp como respaldo) y abrir el catálogo.
   - Las nuevas se calculan desde `orders.list("inquiry")` (canal catálogo y sin `seenAt`), sin tocar la RPC de métricas de la base.
   - Archivos: `features/dashboard/*`, `features/settings/*` + tests.
+  - Hecho: tarjeta "Solicitudes del catálogo" en Inicio (3 más recientes, "Ver las N" si hay más; sin solicitudes muestra una pista); Ajustes → "Catálogo público" con interruptor, link (sugerido al activar, validado con `validateSlug`), WhatsApp de la tienda, copiar, compartir (hoja del celular o WhatsApp) y abrir. `Input` ganó `hint`. Verificado: typecheck, lint, 400 tests, build y 18 e2e (3 en `catalog-request`); 390×844 sin desborde ni errores.
+  - Decisión: activar el catálogo exige link; el WhatsApp es opcional. El link y los botones aparecen tras guardar (el link mostrado es el guardado, no el que se está escribiendo).
   - Listo: en Ajustes se activa el catálogo, se copia el link y este abre la pantalla pública; la tarjeta de Inicio refleja las solicitudes nuevas y deja de contarlas al abrirlas.
 
 - [ ] **9.5 Supabase: funciones públicas y límites (migración 0009)**

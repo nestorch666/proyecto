@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Copy, ExternalLink, Share2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { BottomSheet } from "../../../components/ui/BottomSheet";
@@ -16,15 +16,19 @@ import {
   MAX_RESERVATION_DAYS,
   MIN_RESERVATION_DAYS,
 } from "../../../domain/settings";
+import { buildWhatsAppUrl } from "../../../lib/whatsapp";
 import { CsvImport, type ImportKind } from "../components/CsvImport";
 import { useResetDemoData, useSettings, useUpdateSettings } from "../hooks";
 import {
+  catalogShareMessage,
+  catalogUrl,
   centsToInput,
   insertPlaceholder,
   localeForCurrency,
   previewTemplate,
   type SettingsErrors,
   type SettingsForm,
+  suggestSlug,
   TEMPLATE_PLACEHOLDERS,
   validateSettingsForm,
 } from "../logic";
@@ -41,6 +45,9 @@ function toForm(s: StoreSettings): SettingsForm {
     reservationDays: s.reservationDays,
     whatsappTemplate: s.whatsappTemplate,
     paymentInfo: s.paymentInfo,
+    catalogEnabled: s.catalogEnabled,
+    slug: s.slug ?? "",
+    whatsappPhone: s.whatsappPhone ?? "",
   };
 }
 
@@ -136,6 +143,36 @@ function SettingsFormView({
     } catch {
       toast.show("No se pudo reiniciar la demo");
     }
+  };
+
+  const savedSlug = initial.slug;
+  const publicUrl =
+    initial.catalogEnabled && savedSlug
+      ? catalogUrl(window.location.origin, savedSlug)
+      : null;
+
+  const copyLink = async () => {
+    if (!publicUrl) return;
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      toast.show("Link copiado");
+    } catch {
+      toast.show("No se pudo copiar. Mantén presionado el link para copiarlo.");
+    }
+  };
+
+  const shareLink = async () => {
+    if (!publicUrl) return;
+    const text = catalogShareMessage(initial.storeName, publicUrl);
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ text });
+      } catch {
+        // La persona cerró la hoja de compartir: no es un error.
+      }
+      return;
+    }
+    window.open(buildWhatsAppUrl(text), "_blank", "noopener");
   };
 
   const currencyLocale = localeForCurrency(form.currency) ?? form.locale;
@@ -272,6 +309,79 @@ function SettingsFormView({
           Se incluyen en las cotizaciones (marcador {"{pago}"}), en los
           apartados con saldo y en los recordatorios de pago.
         </p>
+      </Section>
+
+      <Section title="Catálogo público">
+        <label className="flex min-h-11 items-center justify-between gap-3">
+          <span className="text-sm font-medium text-neutral-700">
+            Mostrar mi catálogo a clientes con un link
+          </span>
+          <input
+            type="checkbox"
+            checked={form.catalogEnabled}
+            onChange={(e) => {
+              const on = e.target.checked;
+              setForm((f) => ({
+                ...f,
+                catalogEnabled: on,
+                slug: on && f.slug === "" ? suggestSlug(f.storeName) : f.slug,
+              }));
+              setErrors((er) => ({ ...er, slug: undefined }));
+            }}
+            className="size-6 shrink-0 accent-pink-600"
+          />
+        </label>
+        <Input
+          label="Link de tu catálogo"
+          value={form.slug}
+          onChange={(e) => set("slug", e.target.value.toLowerCase())}
+          error={errors.slug}
+          hint={`${window.location.host}/c/${form.slug || "tu-tienda"}`}
+          autoCapitalize="none"
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <Input
+          label="WhatsApp de la tienda"
+          inputMode="tel"
+          value={form.whatsappPhone}
+          onChange={(e) => set("whatsappPhone", e.target.value)}
+          error={errors.whatsappPhone}
+          hint="Para que el cliente te avise por WhatsApp al enviar su pedido."
+          placeholder="+505 8888 0000"
+        />
+        {publicUrl ? (
+          <div className="flex flex-col gap-2">
+            <p className="break-all rounded-xl bg-neutral-100 p-3 text-sm">
+              {publicUrl}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={copyLink}>
+                <Copy size={18} aria-hidden /> Copiar link
+              </Button>
+              <Button variant="secondary" onClick={shareLink}>
+                <Share2 size={18} aria-hidden /> Compartir
+              </Button>
+              <a
+                href={publicUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-neutral-300 bg-white px-4 text-sm font-semibold text-neutral-900 active:bg-neutral-100"
+              >
+                <ExternalLink size={18} aria-hidden /> Abrir
+              </a>
+            </div>
+            {dirty && (
+              <p className="text-sm text-neutral-600">
+                Guarda los cambios para que el link refleje lo último.
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="text-sm text-neutral-600">
+            Activa el catálogo y guarda para obtener tu link.
+          </p>
+        )}
       </Section>
 
       <Section title="Importar desde CSV">

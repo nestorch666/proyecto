@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { createMemoryRepos } from "../../data/mock/memoryRepos";
 import { createSeed } from "../../data/mock/seed";
 import type { Order } from "../../domain/schemas";
-import { computeDashboard, topSizes } from "./logic";
+import {
+  CATALOG_CARD_LIMIT,
+  computeDashboard,
+  orderUnits,
+  topSizes,
+  unitsLabel,
+} from "./logic";
 
 // Hora local fija: los cálculos son por día de calendario del dispositivo.
 const NOW = new Date(2026, 11, 4, 15, 0);
@@ -173,5 +179,25 @@ describe("MetricsRepo.dashboard (mock)", () => {
     const after = await repos.metrics.dashboard();
     expect(after.reservedCount).toBe(7);
     expect(after.reservedAmount).toBe(before.reservedAmount + quoted.total);
+  });
+});
+
+describe("9.4b · tarjeta de solicitudes", () => {
+  it("orderUnits suma las unidades de todas las líneas", () => {
+    const o = order({
+      status: "inquiry",
+      items: [item("M", 24), item("L", 3)],
+    });
+    expect(orderUnits(o)).toBe(27);
+    expect(orderUnits({ items: [] })).toBe(0);
+  });
+
+  it("unitsLabel singular y plural", () => {
+    expect(unitsLabel(1)).toBe("1 prenda");
+    expect(unitsLabel(24)).toBe("24 prendas");
+  });
+
+  it("muestra como máximo 3", () => {
+    expect(CATALOG_CARD_LIMIT).toBe(3);
   });
 });

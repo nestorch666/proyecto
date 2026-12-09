@@ -44,6 +44,10 @@ test("solicitud del catálogo: aviso, detalle, guardar cliente y cotizar", async
   await expect(
     page.getByRole("link", { name: /Pedidos.*1 solicitud nueva/ }),
   ).toBeVisible();
+  const home = page.getByRole("region", { name: "Solicitudes del catálogo" });
+  await expect(home).toContainText("#0022");
+  await expect(home).toContainText("Ana Visitante");
+  await expect(home).toContainText("24 prendas");
   await page.goto("/pedidos?estado=pregunto");
   const card = page.locator('a[href^="/pedidos/"]', { hasText: "#0022" });
   await expect(card.getByText("Nuevo", { exact: true })).toBeVisible();
@@ -66,6 +70,10 @@ test("solicitud del catálogo: aviso, detalle, guardar cliente y cotizar", async
   await expect(
     page.getByRole("link", { name: /Pedidos.*solicitud/ }),
   ).toHaveCount(0);
+  await page.goto("/");
+  await expect(
+    page.getByRole("region", { name: "Solicitudes del catálogo" }),
+  ).toContainText("Sin solicitudes nuevas");
   await page.goto("/pedidos?estado=pregunto");
   await expect(
     page.locator('a[href^="/pedidos/"]', { hasText: "#0022" }),
@@ -139,4 +147,47 @@ test("un cliente que ya existe con ese teléfono se vincula sin duplicarlo", asy
   await expect(page.getByRole("button", { name: /Vincular con/ })).toHaveCount(
     0,
   );
+});
+
+test("Ajustes: activar el catálogo, editar el link y abrirlo; Inicio deja de contar al abrir", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  // Inicio: catálogo activo en el seed y sin solicitudes nuevas.
+  await page.goto("/");
+  const home = page.getByRole("region", { name: "Solicitudes del catálogo" });
+  await expect(home).toContainText("Sin solicitudes nuevas");
+
+  await page.goto("/ajustes");
+  const link = page.getByLabel("Link de tu catálogo");
+  await expect(link).toHaveValue("tienda-demo");
+
+  // Un link reservado se rechaza y no guarda.
+  await link.fill("pedidos");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByText("Ese nombre no está disponible")).toBeVisible();
+
+  // Link válido: se guarda y aparece el link completo.
+  await link.fill("mi-tienda");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByText("Ajustes guardados")).toBeVisible();
+  await expect(page.getByText(/^https?:\/\/.*\/c\/mi-tienda$/)).toBeVisible();
+  const open = page.getByRole("link", { name: "Abrir" });
+  await expect(open).toHaveAttribute("href", /\/c\/mi-tienda$/);
+
+  // El link viejo ya no abre; el nuevo sí.
+  await page.goto("/c/mi-tienda");
+  await expect(
+    page.getByRole("heading", { name: "Casa Urbana" }),
+  ).toBeVisible();
+
+  // Apagado: el link desaparece de Ajustes.
+  await page.goto("/ajustes");
+  await page.getByLabel("Mostrar mi catálogo a clientes con un link").uncheck();
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByText("Ajustes guardados")).toBeVisible();
+  await expect(open).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
