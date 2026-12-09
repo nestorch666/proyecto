@@ -241,3 +241,40 @@ export function buildCatalogRequestMessage(
     ].join("\n"),
   );
 }
+
+export type ProductShareMessageInput = {
+  storeName: string;
+  /** Si se conoce (cotizando para alguien), el mensaje la saluda por su nombre. */
+  customerName?: string;
+  productName: string;
+  /** Precio de venta (minorista) en centavos; el mayorista nunca se comparte. */
+  price: number;
+  currency: string;
+  locale: string;
+  /** Solo lo que hay en stock: color → tallas (ya ordenadas). */
+  colors: ReadonlyArray<{ color: string; sizes: readonly string[] }>;
+};
+
+/** Mensaje para compartir una prenda (junto a su foto) con una clienta. */
+export function buildProductShareMessage(
+  input: ProductShareMessageInput,
+): string {
+  const name = input.customerName?.trim();
+  const intro = name
+    ? `Hola ${firstName(name)} 👋 Mira esta prenda de ${input.storeName}:`
+    : `Mira esta prenda de ${input.storeName} 👋`;
+  const price = formatMoney(input.price, {
+    currency: input.currency,
+    locale: input.locale,
+  });
+  const lines = [intro, `*${input.productName}* · ${price}`];
+  if (input.colors.length === 0) {
+    lines.push("Por ahora está agotada. Si quieres, te aviso cuando vuelva 🙌");
+  } else {
+    for (const c of input.colors) {
+      lines.push(`${c.color}: ${c.sizes.join(", ")}`);
+    }
+    lines.push("¿Te la aparto? 😊");
+  }
+  return wellFormed(lines.join("\n"));
+}

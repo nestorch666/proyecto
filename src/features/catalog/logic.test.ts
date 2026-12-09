@@ -9,6 +9,7 @@ import {
   EMPTY_FILTERS,
   filterProducts,
   generateVariants,
+  inStockColors,
   summarizeProduct,
   totalStock,
   validateProductForm,
@@ -226,5 +227,45 @@ describe("validateProductForm", () => {
       mkVariant("S", "A", 1),
     ]);
     expect(!r.ok && r.errors.wholesalePrice).toBe("Precio inválido");
+  });
+});
+
+describe("10.1 · inStockColors", () => {
+  const v = (size: string, color: string, stock: number): Variant => ({
+    id: `${size}-${color}`,
+    productId: "p",
+    size,
+    color,
+    stock,
+  });
+
+  it("agrupa por color, ordena colores y tallas, y omite lo agotado", () => {
+    const out = inStockColors([
+      v("L", "Rojo", 2),
+      v("M", "Azul", 1),
+      v("S", "Azul", 4),
+      v("XL", "Azul", 0),
+      v("M", "Rojo", 1),
+      v("28", "Negro", 0),
+    ]);
+    expect(out).toEqual([
+      { color: "Azul", sizes: ["S", "M"] },
+      { color: "Rojo", sizes: ["M", "L"] },
+    ]);
+  });
+
+  it("sin stock en ninguna variante: lista vacía", () => {
+    expect(inStockColors([v("M", "Azul", 0)])).toEqual([]);
+    expect(inStockColors([])).toEqual([]);
+  });
+
+  it("tallas numéricas de menor a mayor", () => {
+    expect(
+      inStockColors([
+        v("32", "Azul", 1),
+        v("28", "Azul", 1),
+        v("30", "Azul", 1),
+      ]),
+    ).toEqual([{ color: "Azul", sizes: ["28", "30", "32"] }]);
   });
 });

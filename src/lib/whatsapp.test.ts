@@ -3,6 +3,7 @@ import {
   buildCatalogRequestMessage,
   buildOrderMessage,
   buildPaymentReminder,
+  buildProductShareMessage,
   buildQuoteMessage,
   buildWhatsAppUrl,
   type OrderMessageInput,
@@ -312,5 +313,54 @@ describe("buildCatalogRequestMessage (aviso a la tienda)", () => {
       customerName: "Ana\uD83D",
     });
     expect(() => buildWhatsAppUrl(broken, "+50588881234")).not.toThrow();
+  });
+});
+
+describe("10.1 · buildProductShareMessage", () => {
+  const input = {
+    storeName: "Casa Urbana",
+    productName: "Camisa de cuadros",
+    price: 65000,
+    currency: "NIO",
+    locale: "es-NI",
+    colors: [
+      { color: "Azul", sizes: ["S", "M", "L"] },
+      { color: "Rojo", sizes: ["M"] },
+    ],
+  };
+
+  it("sin clienta: saludo genérico, precio de venta y tallas por color", () => {
+    const msg = buildProductShareMessage(input);
+    expect(msg).toBe(
+      [
+        "Mira esta prenda de Casa Urbana 👋",
+        "*Camisa de cuadros* · C$650.00",
+        "Azul: S, M, L",
+        "Rojo: M",
+        "¿Te la aparto? 😊",
+      ].join("\n"),
+    );
+  });
+
+  it("con clienta: la saluda por su primer nombre", () => {
+    const msg = buildProductShareMessage({
+      ...input,
+      customerName: "  Andrea Cruz ",
+    });
+    expect(msg.split("\n")[0]).toBe(
+      "Hola Andrea 👋 Mira esta prenda de Casa Urbana:",
+    );
+  });
+
+  it("sin stock: avisa que está agotada y no pregunta por apartarla", () => {
+    const msg = buildProductShareMessage({ ...input, colors: [] });
+    expect(msg).toContain("Por ahora está agotada");
+    expect(msg).not.toContain("¿Te la aparto?");
+    expect(msg).not.toContain("Azul");
+  });
+
+  it("nunca menciona el precio mayorista ni el stock exacto", () => {
+    const msg = buildProductShareMessage(input);
+    expect(msg).not.toMatch(/mayorista|quedan|stock/i);
   });
 });

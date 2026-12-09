@@ -160,6 +160,25 @@ export function buildVariantMatrix(variants: Variant[]): VariantMatrixData {
   };
 }
 
+/**
+ * Lo que hay en stock para compartir: color → tallas ordenadas (colores en orden alfabético).
+ * Las variantes agotadas no aparecen; sin ninguna, la lista queda vacía.
+ */
+export function inStockColors(
+  variants: readonly Variant[],
+): Array<{ color: string; sizes: string[] }> {
+  const byColor = new Map<string, string[]>();
+  for (const v of variants) {
+    if (v.stock <= 0) continue;
+    const sizes = byColor.get(v.color) ?? [];
+    if (!sizes.includes(v.size)) sizes.push(v.size);
+    byColor.set(v.color, sizes);
+  }
+  return [...byColor.entries()]
+    .sort(([a], [b]) => a.localeCompare(b, "es"))
+    .map(([color, sizes]) => ({ color, sizes: sizes.sort(compareSizes) }));
+}
+
 export function totalStock(variants: Variant[]): number {
   return variants.reduce((sum, v) => sum + v.stock, 0);
 }

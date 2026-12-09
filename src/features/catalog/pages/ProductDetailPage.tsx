@@ -1,4 +1,4 @@
-import { ArrowLeft, Pencil } from "lucide-react";
+import { ArrowLeft, Pencil, Share2 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
@@ -7,10 +7,13 @@ import { IconButton } from "../../../components/ui/IconButton";
 import { Money } from "../../../components/ui/Money";
 import { Skeleton } from "../../../components/ui/Skeleton";
 import { useToast } from "../../../components/ui/toastContext";
+import { browserShareEnv, shareProduct } from "../../../lib/share";
+import { buildProductShareMessage } from "../../../lib/whatsapp";
+import { useQuoteStore } from "../../quote/store";
 import { useSettings } from "../../settings/hooks";
 import { VariantMatrix } from "../components/VariantMatrix";
-import { useProduct, useUpdateStock } from "../hooks";
-import { totalStock } from "../logic";
+import { useProduct, useProductPhotoFile, useUpdateStock } from "../hooks";
+import { inStockColors, totalStock } from "../logic";
 
 export function ProductDetailPage() {
   const { productId: id } = useParams();
@@ -20,6 +23,11 @@ export function ProductDetailPage() {
   const { data: settings } = useSettings();
   const updateStock = useUpdateStock();
   const money = { currency: settings?.currency, locale: settings?.locale };
+  const quoteCustomer = useQuoteStore((s) => s.customer);
+  const photo = useProductPhotoFile(
+    data?.product.photoUrl,
+    data?.product.name ?? "",
+  );
 
   if (isLoading)
     return (
@@ -45,6 +53,29 @@ export function ProductDetailPage() {
   const { product, variants } = data;
   const total = totalStock(variants);
 
+  const share = async () => {
+    const text = buildProductShareMessage({
+      storeName: settings?.storeName ?? "nuestra tienda",
+      customerName: quoteCustomer?.name,
+      productName: product.name,
+      price: product.price,
+      currency: settings?.currency ?? "NIO",
+      locale: settings?.locale ?? "es-NI",
+      colors: inStockColors(variants),
+    });
+    const outcome = await shareProduct(
+      {
+        text,
+        file: photo.data ?? null,
+        hasPhoto: Boolean(product.photoUrl),
+      },
+      browserShareEnv(),
+    );
+    if (outcome.kind === "text" && outcome.reason !== "none") {
+      toast.show("No se pudo adjuntar la foto: se compartió solo el texto");
+    }
+  };
+
   return (
     <article className="flex flex-col gap-4 pb-20">
       <div className="flex items-center gap-1">
@@ -52,6 +83,9 @@ export function ProductDetailPage() {
           <ArrowLeft size={22} aria-hidden />
         </IconButton>
         <h1 className="flex-1 truncate text-xl font-bold">{product.name}</h1>
+        <IconButton label="Compartir prenda" onClick={share}>
+          <Share2 size={20} aria-hidden />
+        </IconButton>
         <IconButton
           label="Editar prenda"
           onClick={() => navigate(`/catalogo/${product.id}/editar`)}

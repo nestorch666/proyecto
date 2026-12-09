@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRepositories, type ProductWithVariants } from "../../data";
+import { browserShareEnv, loadPhotoFile } from "../../lib/share";
 
 export const productKeys = {
   all: ["products"] as const,
@@ -19,6 +20,24 @@ export function useProduct(id: string | undefined) {
     queryKey: productKeys.detail(id ?? ""),
     queryFn: () => getRepositories().products.get(id as string),
     enabled: Boolean(id),
+  });
+}
+
+/**
+ * Foto de la prenda como archivo, descargada de antemano para compartirla sin demora
+ * (algunos navegadores exigen compartir justo después del toque). `null` si no carga.
+ */
+export function useProductPhotoFile(
+  url: string | undefined,
+  productName: string,
+) {
+  return useQuery({
+    queryKey: ["product-photo-file", url ?? ""],
+    queryFn: () =>
+      loadPhotoFile(url as string, productName, browserShareEnv().fetch),
+    enabled: Boolean(url),
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
   });
 }
 
