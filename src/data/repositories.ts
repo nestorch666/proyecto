@@ -99,6 +99,16 @@ export interface OrdersRepo {
   update(orderId: string, input: CreateOrderInput): Promise<Order>;
   /** Único punto que mueve stock (en Etapa 2: RPC atómica). */
   transition(orderId: string, to: OrderStatus): Promise<Order>;
+  /**
+   * Marca una solicitud del catálogo como vista (`seenAt` = ahora). Si ya estaba vista
+   * no cambia nada. No toca estado, stock ni prendas.
+   */
+  markSeen(orderId: string): Promise<Order>;
+  /**
+   * Vincula (o cambia) el cliente de un pedido sin tocar nada más: conserva prendas,
+   * presentación, contacto y estado. `NotFoundError` si el pedido o el cliente no existen.
+   */
+  setCustomer(orderId: string, customerId: string): Promise<Order>;
   listPayments(orderId: string): Promise<Payment[]>;
   addPayment(orderId: string, input: PaymentInput): Promise<Order>;
 }

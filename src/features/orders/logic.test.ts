@@ -2,19 +2,24 @@ import { describe, expect, it } from "vitest";
 import { createMemoryRepos } from "../../data/mock/memoryRepos";
 import { createSeed } from "../../data/mock/seed";
 import { canTransition } from "../../domain/orderStatus";
-import type { OrderStatus } from "../../domain/schemas";
+import type { Customer, Order, OrderStatus } from "../../domain/schemas";
 import {
   canReceivePayment,
   canRemindPayment,
   centsToInput,
+  contactLabel,
+  customerForOrder,
   daysUntilDue,
   describeOrderShortage,
   describeTransition,
   dueState,
   groupByStatus,
   isFullyPaidReservation,
+  isNewCatalogRequest,
   isOverdue,
+  itemQuantityText,
   itemsSubtotal,
+  newCatalogRequests,
   nextStatus,
   orderBalance,
   otherTransitions,
@@ -347,5 +352,86 @@ describe("5.3 · seguimiento de apartados", () => {
     expect(
       isFullyPaidReservation({ ...res, status: "quoted", paidAmount: 1000 }),
     ).toBe(false);
+  });
+});
+
+describe("9.4a · solicitudes del catálogo", () => {
+  const base = seedOrders()[0] as Order;
+  const request = (patch: Partial<Order> = {}): Order => ({
+    ...base,
+    id: "r1",
+    status: "inquiry",
+    channel: "catalogo",
+    customerId: undefined,
+    contactName: "Ana Visitante",
+    contactPhone: "+50577001122",
+    seenAt: undefined,
+    ...patch,
+  });
+
+  it("isNewCatalogRequest: solo catálogo, en Preguntó y sin vista", () => {
+    expect(isNewCatalogRequest(request())).toBe(true);
+    expect(isNewCatalogRequest(request({ seenAt: NOW.toISOString() }))).toBe(
+      false,
+    );
+    expect(isNewCatalogRequest(request({ channel: "whatsapp" }))).toBe(false);
+    expect(isNewCatalogRequest(request({ status: "quoted" }))).toBe(false);
+  });
+
+  it("newCatalogRequests: filtra y deja las más recientes primero", () => {
+    const old = request({ id: "a", createdAt: "2026-12-01T10:00:00.000Z" });
+    const recent = request({ id: "b", createdAt: "2026-12-03T10:00:00.000Z" });
+    const seen = request({ id: "c", seenAt: NOW.toISOString() });
+    const normal = request({ id: "d", channel: "whatsapp" });
+    expect(
+      newCatalogRequests([old, seen, recent, normal]).map((o) => o.id),
+    ).toEqual(["b", "a"]);
+    expect(newCatalogRequests([])).toEqual([]);
+  });
+
+  it("contactLabel: cliente, si no contacto, si no 'Sin cliente'", () => {
+    expect(contactLabel(request(), "Marlon")).toBe("Marlon");
+    expect(contactLabel(request())).toBe("Ana Visitante");
+    expect(contactLabel(request({ contactName: undefined }))).toBe(
+      "Sin cliente",
+    );
+  });
+
+  it("itemQuantityText: con presentación y sin ella", () => {
+    expect(itemQuantityText({ qty: 24, pack: "dozen", packCount: 2 })).toBe(
+      "2 docenas (24 u.)",
+    );
+    expect(itemQuantityText({ qty: 3, pack: "unit", packCount: 3 })).toBe(
+      "3 unidades",
+    );
+    expect(itemQuantityText({ qty: 3 })).toBe("3");
+  });
+
+  it("customerForOrder: el vinculado, si no el del mismo teléfono", () => {
+    const ana = { id: "c1", name: "Ana", phone: "+50577001122" } as Customer;
+    const beto = { id: "c2", name: "Beto", phone: "+50577003344" } as Customer;
+    expect(customerForOrder(request({ customerId: "c2" }), [ana, beto])).toBe(
+      beto,
+    );
+    expect(customerForOrder(request(), [beto, ana])).toBe(ana);
+    expect(customerForOrder(request(), [beto])).toBeUndefined();
+    expect(
+      customerForOrder(request({ contactPhone: undefined }), [ana]),
+    ).toBeUndefined();
+    // un cliente vinculado que ya no existe no se reemplaza por el del teléfono
+    expect(
+      customerForOrder(request({ customerId: "borrado" }), [ana]),
+    ).toBeUndefined();
+  });
+
+  it("toOrderMessageInput saluda con el contacto si no hay cliente guardado", () => {
+    const settings = { storeName: "Casa", currency: "NIO", locale: "es-NI" };
+    expect(
+      toOrderMessageInput(request(), undefined, settings).customerName,
+    ).toBe("Ana Visitante");
+    expect(
+      toOrderMessageInput(request(), { name: "Ana Pérez" }, settings)
+        .customerName,
+    ).toBe("Ana Pérez");
   });
 });

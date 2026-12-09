@@ -347,7 +347,7 @@ export function draftFromOrder(
       continue;
     }
     lines = res.lines;
-    if (qty < item.qty) skipped.push(`${label}: solo ${qty} disponibles`);
+    if (qty < item.qty) skipped.push(`${label}: pidió ${item.qty}, hay ${qty}`);
   }
 
   return {

@@ -4,7 +4,13 @@ import { Money } from "../../../components/ui/Money";
 import { formatMoney } from "../../../domain/money";
 import type { Order } from "../../../domain/schemas";
 import { formatDate, timeAgo } from "../../../lib/format";
-import { dueState, orderBalance, summarizeItems } from "../logic";
+import {
+  contactLabel,
+  dueState,
+  isNewCatalogRequest,
+  orderBalance,
+  summarizeItems,
+} from "../logic";
 import { orderPath } from "../paths";
 
 type Props = {
@@ -25,6 +31,7 @@ export function OrderCard({ order, customerName, currency, locale }: Props) {
   const reserved = order.status === "reserved";
   const balance = orderBalance(order);
   const due = reserved ? dueState(order.dueDate) : undefined;
+  const isNew = isNewCatalogRequest(order);
 
   return (
     <li>
@@ -33,13 +40,19 @@ export function OrderCard({ order, customerName, currency, locale }: Props) {
         className="flex min-h-11 flex-col gap-1 rounded-xl border border-neutral-200 bg-white p-3 active:bg-neutral-50"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="font-semibold">{order.number}</span>
+          <span className="flex items-center gap-2 font-semibold">
+            {order.number}
+            {isNew && <Badge tone="info">Nuevo</Badge>}
+          </span>
           <span className="text-xs text-neutral-600">
             {timeAgo(order.createdAt)}
           </span>
         </div>
         <p className="truncate text-sm font-medium">
-          {customerName ?? "Sin cliente"}
+          {contactLabel(order, customerName)}
+          {order.channel === "catalogo" && (
+            <span className="font-normal text-neutral-600"> · Catálogo</span>
+          )}
         </p>
         <p className="truncate text-sm text-neutral-600">
           {summarizeItems(order.items)}

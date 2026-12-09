@@ -6,6 +6,7 @@ import {
 } from "../../data";
 import type { OrderStatus } from "../../domain/schemas";
 import { productKeys } from "../catalog/hooks";
+import { newCatalogRequests } from "./logic";
 
 export const orderKeys = {
   all: ["orders"] as const,
@@ -18,6 +19,19 @@ export function useOrders(status?: OrderStatus) {
   return useQuery({
     queryKey: orderKeys.list(status),
     queryFn: () => getRepositories().orders.list(status),
+  });
+}
+
+/**
+ * Solicitudes nuevas del catálogo (más recientes primero). Comparte la consulta de
+ * "Preguntó" y se refresca cada minuto para que lleguen sin recargar la app.
+ */
+export function useNewCatalogRequests() {
+  return useQuery({
+    queryKey: orderKeys.list("inquiry"),
+    queryFn: () => getRepositories().orders.list("inquiry"),
+    refetchInterval: 60_000,
+    select: newCatalogRequests,
   });
 }
 
@@ -74,6 +88,30 @@ export function useUpdateOrder() {
       qc.invalidateQueries({ queryKey: productKeys.all });
       qc.invalidateQueries({ queryKey: ["metrics"] });
     },
+  });
+}
+
+/** Marca una solicitud del catálogo como vista. */
+export function useMarkOrderSeen() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orderId: string) => getRepositories().orders.markSeen(orderId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
+  });
+}
+
+/** Vincula un cliente a un pedido sin tocar sus prendas. */
+export function useSetOrderCustomer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      orderId,
+      customerId,
+    }: {
+      orderId: string;
+      customerId: string;
+    }) => getRepositories().orders.setCustomer(orderId, customerId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
   });
 }
 

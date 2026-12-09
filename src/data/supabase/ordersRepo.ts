@@ -78,6 +78,16 @@ export function createSupabaseOrdersRepo(): OrdersRepo {
         orderId,
       ),
 
+    // Llegan con la tarea 9.5 (funciones `mark_order_seen` y `set_order_customer`).
+    markSeen: () =>
+      Promise.reject(
+        new Error("Marcar solicitudes como vistas con Supabase llega en 9.5"),
+      ),
+    setCustomer: () =>
+      Promise.reject(
+        new Error("Vincular cliente a un pedido con Supabase llega en 9.5"),
+      ),
+
     transition: (orderId, to) =>
       afterRpc(
         getSupabase().rpc("transition_order", {

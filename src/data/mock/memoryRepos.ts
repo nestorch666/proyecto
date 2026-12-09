@@ -396,6 +396,21 @@ export function createMemoryRepos(
     create: (input) => write(() => placeOrder(input)),
     update: (orderId, input) =>
       write(() => placeOrder(input, find(state.orders, orderId, "Pedido"))),
+    markSeen: (orderId) =>
+      write(() => {
+        const order = find(state.orders, orderId, "Pedido");
+        // Ya vista: no se vuelve a escribir (ni cambia `updatedAt`).
+        if (!order.seenAt) order.seenAt = now().toISOString();
+        return order;
+      }),
+    setCustomer: (orderId, customerId) =>
+      write(() => {
+        const order = find(state.orders, orderId, "Pedido");
+        find(state.customers, customerId, "Cliente");
+        order.customerId = customerId;
+        order.updatedAt = now().toISOString();
+        return order;
+      }),
     transition: (orderId, to) =>
       write(() => {
         const order = find(state.orders, orderId, "Pedido");

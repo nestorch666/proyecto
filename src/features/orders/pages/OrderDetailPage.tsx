@@ -1,5 +1,5 @@
-import { ArrowLeft, MessageCircle } from "lucide-react";
-import { useState } from "react";
+import { ArrowLeft, MessageCircle, UserPlus } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
@@ -7,6 +7,7 @@ import { EmptyState } from "../../../components/ui/EmptyState";
 import { IconButton } from "../../../components/ui/IconButton";
 import { Money } from "../../../components/ui/Money";
 import { Skeleton } from "../../../components/ui/Skeleton";
+import { useToast } from "../../../components/ui/toastContext";
 import {
   ORDER_CHANNEL_LABELS,
   ORDER_STATUS_LABELS,
@@ -14,20 +15,29 @@ import {
 } from "../../../domain/labels";
 import type { Order, OrderStatus, Payment } from "../../../domain/schemas";
 import { formatDateTime } from "../../../lib/format";
+import { phoneDigits } from "../../../lib/phone";
 import {
   buildOrderMessage,
   buildPaymentReminder,
   buildWhatsAppUrl,
 } from "../../../lib/whatsapp";
-import { useCustomer } from "../../customers/hooks";
+import { CustomerSheet } from "../../customers/components/CustomerSheet";
+import { useCustomer, useCustomers } from "../../customers/hooks";
 import { useSettings } from "../../settings/hooks";
 import { PaymentSheet } from "../components/PaymentSheet";
 import { ReservationStatus } from "../components/ReservationStatus";
 import { StatusActions } from "../components/StatusActions";
-import { useOrder, useOrderPayments } from "../hooks";
+import {
+  useMarkOrderSeen,
+  useOrder,
+  useOrderPayments,
+  useSetOrderCustomer,
+} from "../hooks";
 import {
   canRemindPayment,
+  customerForOrder,
   dueState,
+  itemQuantityText,
   itemsSubtotal,
   ORDER_STATUS_TONE,
   orderBalance,
@@ -43,13 +53,28 @@ export function OrderDetailPage() {
   const order = useOrder(orderId);
   const payments = useOrderPayments(orderId);
   const customer = useCustomer(order.data?.customerId);
+  const customers = useCustomers();
+  const toast = useToast();
+  const markSeen = useMarkOrderSeen();
+  const setCustomer = useSetOrderCustomer();
   const settings = useSettings();
   const [payOpen, setPayOpen] = useState(false);
+  const [saveCustomerOpen, setSaveCustomerOpen] = useState(false);
   const [target, setTarget] = useState<OrderStatus | null>(null);
   const money: MoneyOpts = {
     currency: settings.data?.currency,
     locale: settings.data?.locale,
   };
+
+  // Abrir una solicitud del catálogo la marca como vista (deja de contar como nueva).
+  const seenId =
+    order.data?.channel === "catalogo" && !order.data.seenAt
+      ? order.data.id
+      : undefined;
+  const { mutate: markOrderSeen } = markSeen;
+  useEffect(() => {
+    if (seenId) markOrderSeen(seenId);
+  }, [seenId, markOrderSeen]);
 
   if (order.isLoading) {
     return (
@@ -75,13 +100,18 @@ export function OrderDetailPage() {
 
   const o = order.data;
   const customerLoading = Boolean(o.customerId) && customer.isLoading;
+  // Teléfono al que se escribe: el del cliente o, si no hay, el del contacto del catálogo.
+  const phone = customer.data?.phone ?? o.contactPhone;
+  const contactCustomer = o.customerId
+    ? undefined
+    : customerForOrder(o, customers.data ?? []);
   const waHref =
     settings.data && !customerLoading
       ? buildWhatsAppUrl(
           buildOrderMessage(
             toOrderMessageInput(o, customer.data, settings.data),
           ),
-          customer.data?.phone,
+          phone,
         )
       : undefined;
 
@@ -127,10 +157,67 @@ export function OrderDetailPage() {
             {customer.data?.name ?? "…"}
           </Link>
         ) : (
-          <span className="font-semibold">Sin cliente</span>
+          <span className="font-semibold">
+            {o.contactName ?? "Sin cliente"}
+          </span>
         )}{" "}
         · {ORDER_CHANNEL_LABELS[o.channel]}
       </p>
+
+      {o.contactPhone && (
+        <section
+          aria-labelledby="contact-title"
+          className="flex flex-col gap-2 rounded-xl border border-neutral-200 p-3"
+        >
+          <h2 id="contact-title" className="text-base font-semibold">
+            Contacto
+          </h2>
+          <p className="text-sm">
+            <span className="font-semibold">{o.contactName}</span>
+            {o.contactName && " · "}
+            <a
+              href={`tel:${o.contactPhone}`}
+              className="inline-flex min-h-11 items-center text-pink-700 underline"
+            >
+              {o.contactPhone}
+            </a>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={`https://wa.me/${phoneDigits(o.contactPhone)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-neutral-100 px-4 text-sm font-semibold active:bg-neutral-200"
+            >
+              <MessageCircle size={18} aria-hidden />
+              Escribir por WhatsApp
+            </a>
+            {!o.customerId &&
+              (contactCustomer ? (
+                <Button
+                  variant="secondary"
+                  disabled={setCustomer.isPending}
+                  onClick={() =>
+                    setCustomer.mutate({
+                      orderId: o.id,
+                      customerId: contactCustomer.id,
+                    })
+                  }
+                >
+                  Vincular con {contactCustomer.name}
+                </Button>
+              ) : (
+                <Button
+                  variant="secondary"
+                  onClick={() => setSaveCustomerOpen(true)}
+                >
+                  <UserPlus size={18} aria-hidden />
+                  Guardar como cliente
+                </Button>
+              ))}
+          </div>
+        </section>
+      )}
 
       {o.status === "inquiry" && (
         <Link to={`/cotizar?consulta=${o.id}`}>
@@ -170,6 +257,22 @@ export function OrderDetailPage() {
         </a>
       )}
 
+      <CustomerSheet
+        open={saveCustomerOpen}
+        onClose={() => setSaveCustomerOpen(false)}
+        initialName={o.contactName}
+        initialPhone={o.contactPhone}
+        onSaved={(saved) => {
+          setSaveCustomerOpen(false);
+          setCustomer.mutate({ orderId: o.id, customerId: saved.id });
+          toast.show(`Cliente ${saved.name} guardado`);
+        }}
+        onOpenExisting={(existing) => {
+          setSaveCustomerOpen(false);
+          setCustomer.mutate({ orderId: o.id, customerId: existing.id });
+        }}
+      />
+
       <PaymentSheet
         open={payOpen}
         onClose={() => setPayOpen(false)}
@@ -197,12 +300,13 @@ function Items({ order, currency, locale }: { order: Order } & MoneyOpts) {
       <ul className="flex flex-col gap-2">
         {order.items.map((i) => (
           <li
-            key={`${i.variantId}`}
+            // La misma talla puede venir en dos presentaciones (catálogo).
+            key={`${i.variantId}-${i.pack ?? "unit"}`}
             className="flex items-start justify-between gap-3 rounded-xl border border-neutral-200 p-3 text-sm"
           >
             <div className="min-w-0">
               <p className="font-semibold">
-                {i.qty} × {i.snapshot.productName}
+                {itemQuantityText(i)} × {i.snapshot.productName}
               </p>
               <p className="text-xs text-neutral-600">
                 Talla {i.snapshot.size} · {i.snapshot.color} ·{" "}

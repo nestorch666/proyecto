@@ -27,6 +27,8 @@ type Props = {
   customer?: Customer;
   /** Nombre inicial al crear (ej. lo escrito en el buscador del cotizador). */
   initialName?: string;
+  /** Teléfono inicial al crear (ej. el de una solicitud del catálogo). */
+  initialPhone?: string;
   onSaved?: (customer: Customer) => void;
   /** Ante un teléfono duplicado, ofrece abrir al cliente existente. */
   onOpenExisting?: (customer: Customer) => void;
@@ -47,13 +49,14 @@ export function CustomerSheet({ open, onClose, ...rest }: Props) {
 function CustomerForm({
   customer,
   initialName = "",
+  initialPhone = "",
   onClose,
   onSaved,
   onOpenExisting,
 }: Omit<Props, "open">) {
   const save = useSaveCustomer();
   const [name, setName] = useState(customer?.name ?? initialName);
-  const [phone, setPhone] = useState(customer?.phone ?? "");
+  const [phone, setPhone] = useState(customer?.phone ?? initialPhone);
   const [size, setSize] = useState(customer?.usualSize ?? "");
   const [tags, setTags] = useState<string[]>(customer?.tags ?? []);
   const [notes, setNotes] = useState(customer?.notes ?? "");

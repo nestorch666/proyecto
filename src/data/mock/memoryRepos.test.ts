@@ -928,3 +928,102 @@ describe("9.2 · catálogo público", () => {
     expect(await repos.metrics.counts()).toMatchObject({ orders: 21 });
   });
 });
+
+describe("9.4a · marcar vista y vincular cliente", () => {
+  const SLUG = "tienda-demo";
+
+  async function newRequest(repos: MemoryRepos, phone = "+50577001122") {
+    const [first] = await repos.products.list();
+    const variant = first?.variants.find((v) => v.stock > 0);
+    if (!variant) throw new Error("sin variante");
+    const { orderNumber } = await repos.publicCatalog.submitRequest(SLUG, {
+      name: "Ana Visitante",
+      phone,
+      items: [{ variantId: variant.id, pack: "dozen", packCount: 2 }],
+      website: "",
+    });
+    const order = (await repos.orders.list()).find(
+      (o) => o.number === orderNumber,
+    );
+    if (!order) throw new Error("sin pedido");
+    return order;
+  }
+
+  it("markSeen escribe la fecha y no toca nada más", async () => {
+    const repos = make();
+    const order = await newRequest(repos);
+    expect(order.seenAt).toBeUndefined();
+    const seen = await repos.orders.markSeen(order.id);
+    expect(seen.seenAt).toBe(NOW.toISOString());
+    expect({ ...seen, seenAt: undefined, updatedAt: "" }).toEqual({
+      ...order,
+      seenAt: undefined,
+      updatedAt: "",
+    });
+  });
+
+  it("markSeen es idempotente: no vuelve a escribir una solicitud ya vista", async () => {
+    let tick = 0;
+    const repos = createMemoryRepos({
+      storage: null,
+      latencyMs: 0,
+      now: () => new Date(NOW.getTime() + tick * 60_000),
+      idFactory: () => `n_${++tick}`,
+    });
+    const order = await newRequest(repos);
+    const first = await repos.orders.markSeen(order.id);
+    tick += 10;
+    const second = await repos.orders.markSeen(order.id);
+    expect(second.seenAt).toBe(first.seenAt);
+    expect(second.updatedAt).toBe(first.updatedAt);
+  });
+
+  it("markSeen de un pedido inexistente → NotFoundError", async () => {
+    await expect(make().orders.markSeen("no-existe")).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+  });
+
+  it("setCustomer vincula y conserva prendas, presentación y contacto", async () => {
+    const repos = make();
+    const order = await newRequest(repos);
+    const [customer] = await repos.customers.list();
+    if (!customer) throw new Error("sin cliente");
+    const linked = await repos.orders.setCustomer(order.id, customer.id);
+    expect(linked.customerId).toBe(customer.id);
+    expect(linked.items).toEqual(order.items);
+    expect(linked.items[0]).toMatchObject({ pack: "dozen", packCount: 2 });
+    expect(linked.contactName).toBe("Ana Visitante");
+    expect(linked.status).toBe("inquiry");
+    expect(linked.total).toBe(order.total);
+  });
+
+  it("setCustomer con pedido o cliente inexistente → NotFoundError y no cambia nada", async () => {
+    const repos = make();
+    const order = await newRequest(repos);
+    await expect(
+      repos.orders.setCustomer(order.id, "no-existe"),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      repos.orders.setCustomer("no-existe", "c"),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect((await repos.orders.get(order.id)).customerId).toBeUndefined();
+  });
+
+  it("cotizar una solicitud (update) conserva el cliente vinculado y el contacto", async () => {
+    const repos = make();
+    const order = await newRequest(repos);
+    const [customer] = await repos.customers.list();
+    if (!customer) throw new Error("sin cliente");
+    await repos.orders.setCustomer(order.id, customer.id);
+    const quoted = await repos.orders.update(order.id, {
+      customerId: customer.id,
+      channel: "catalogo",
+      status: "quoted",
+      items: order.items.map((i) => ({ variantId: i.variantId, qty: 2 })),
+    });
+    expect(quoted.customerId).toBe(customer.id);
+    expect(quoted.contactPhone).toBe("+50577001122");
+    expect(quoted.channel).toBe("catalogo");
+  });
+});

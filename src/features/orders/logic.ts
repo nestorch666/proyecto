@@ -10,6 +10,7 @@ import type {
 } from "../../domain/schemas";
 import { formatDate } from "../../lib/format";
 import type { OrderMessageInput } from "../../lib/whatsapp";
+import { describeQuantity } from "../publicCatalog/logic";
 import { parseMoneyInput } from "../quote/logic";
 
 /** Estados que tienen pestaña en el embudo (los cancelados quedan fuera). */
@@ -311,7 +312,8 @@ export function toOrderMessageInput(
     orderNumber: order.number,
     status: order.status,
     storeName: settings.storeName,
-    customerName: customer?.name,
+    // Solicitud del catálogo sin cliente guardado: se saluda con el nombre del contacto.
+    customerName: customer?.name ?? order.contactName,
     lines: order.items.map((i) => ({
       name: i.snapshot.productName,
       size: i.snapshot.size,
@@ -378,4 +380,55 @@ export function validatePayment(
 /** Centavos a texto de campo numérico ("640" → "6.4"). */
 export function centsToInput(cents: number): string {
   return cents > 0 ? String(cents / 100) : "";
+}
+
+// ------------------------------------------- 9.4a · solicitudes del catálogo
+
+/** Solicitud del catálogo que nadie de la tienda ha abierto todavía. */
+export function isNewCatalogRequest(
+  order: Pick<Order, "channel" | "status" | "seenAt">,
+): boolean {
+  return (
+    order.channel === "catalogo" && order.status === "inquiry" && !order.seenAt
+  );
+}
+
+/** Solicitudes nuevas del catálogo, las más recientes primero. */
+export function newCatalogRequests(orders: readonly Order[]): Order[] {
+  return sortNewestFirst(orders.filter(isNewCatalogRequest));
+}
+
+/** Quién pidió: el cliente guardado, si no el contacto del catálogo, si no "Sin cliente". */
+export function contactLabel(
+  order: Pick<Order, "contactName">,
+  customerName?: string,
+): string {
+  return customerName ?? order.contactName ?? "Sin cliente";
+}
+
+/**
+ * Cantidad de una línea: "2 docenas (24 u.)" si vino del catálogo con presentación;
+ * si no, solo el número de unidades ("3").
+ */
+export function itemQuantityText(
+  item: Pick<OrderItem, "qty" | "pack" | "packCount">,
+): string {
+  return item.pack && item.packCount
+    ? describeQuantity({ pack: item.pack, packCount: item.packCount })
+    : String(item.qty);
+}
+
+/**
+ * Cliente de un pedido: el vinculado, o si no, el que tenga el teléfono del contacto
+ * (el teléfono de ambos está en E.164, así que se compara tal cual).
+ */
+export function customerForOrder(
+  order: Pick<Order, "customerId" | "contactPhone">,
+  customers: readonly Customer[],
+): Customer | undefined {
+  if (order.customerId) return customers.find((c) => c.id === order.customerId);
+  if (order.contactPhone) {
+    return customers.find((c) => c.phone === order.contactPhone);
+  }
+  return undefined;
 }
