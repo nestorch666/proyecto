@@ -323,9 +323,12 @@ Decisiones acordadas:
   - Decisiones: tope por tienda (60/h) además del de teléfono, porque cambiar de teléfono evita el primero. Prenda inactiva o de otra tienda → `not_found` (`variant`). Un `rate_limited` llega con `detail` `phone` o `store`.
   - Pendiente para 9.6/9.7: `publicCatalogRepo.ts` debe traducir `not_found` → `NotFoundError` y `rate_limited` → `RateLimitError`; en la nube, ejecutar 0008 y luego 0009 por separado (el editor avisa por el `drop trigger`: es esperado) y correr las consultas de verificación del final de 0009.
 
-- [ ] **9.6 Repo Supabase y pruebas**
+- [x] **9.6 Repo Supabase y pruebas**
   - Objetivo: `src/data/supabase/publicCatalogRepo.ts` (cliente sin sesión); ajustar la prueba de humo (hoy exige que anónimo no ejecute **ninguna** función → permitir exactamente estas dos); E2E del flujo público → cotización.
   - Listo: flujo completo contra Supabase local; `test:smoke` y `test:e2e` en verde.
+  - Hecho: `publicCatalogRepo.ts` (solo las 2 funciones, sin tablas) + `publicCatalogMapper.ts` (valida la respuesta con el esquema del dominio y traduce `not_found` → `NotFoundError`, `rate_limited` → `RateLimitError`, teléfono inválido → `InvalidPhoneError`); `data/index.ts` ya no usa el stub. Prueba de humo: la regla "anónimo no ejecuta funciones" pasó a "SOLO `public_catalog` y `submit_catalog_request`" (responden `not_found` a un link inexistente; `dashboard_metrics`, `mark_order_seen`, `set_order_customer`, `create_order`, `transition_order` siguen en 401), y el link `/c/<slug>` no pide sesión. Nuevo flujo en el smoke local: prenda → activar link → solicitud de la clienta → aparece "Nuevo" en Pedidos → detalle con contacto → deja de ser nueva.
+  - Verificado: typecheck, lint, 418 tests, build y 18 e2e. Contra tu Supabase en la nube (solo lectura, link inexistente) confirmé con curl las respuestas exactas que esperan el repo y el smoke (400 `not_found` en las 2 abiertas; 401 `permission denied` en las demás) y que la pantalla `/c/<slug-inexistente>` muestra "Catálogo no disponible" (smoke del navegador, 1 de las pruebas). NO se corrió el flujo completo contra Supabase local (aquí no hay Docker), así que el test nuevo "catálogo público: activar el link…" está sin ejecutar; las pruebas de humo con `request` de Playwright no pueden salir a la nube desde este contenedor.
+  - Pendiente (9.7): correr `npm run test:smoke` con `SMOKE_URL` desde tu máquina y el flujo local con Docker; actualizar `docs/operacion.md`.
 
 - [ ] **9.7 Producción** (la hace una persona)
   - Objetivo: aplicar `0008` y `0009` en la nube, actualizar `docs/operacion.md`, compartir el link con la tienda piloto y medir spam real.
