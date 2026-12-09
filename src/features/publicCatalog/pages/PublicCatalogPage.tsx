@@ -7,7 +7,7 @@ import { EmptyState } from "../../../components/ui/EmptyState";
 import { SearchInput } from "../../../components/ui/SearchInput";
 import { Skeleton } from "../../../components/ui/Skeleton";
 import { useToast } from "../../../components/ui/toastContext";
-import { NotFoundError } from "../../../data";
+import { NotFoundError, RateLimitError } from "../../../data";
 import { CATALOG_PRICE_NOTE } from "../../../domain/labels";
 import type { CatalogRequest, PublicProduct } from "../../../domain/schemas";
 import {
@@ -155,7 +155,9 @@ export function PublicCatalogPage() {
         setSendError(
           error instanceof NotFoundError
             ? "Este catálogo ya no está disponible."
-            : SEND_ERROR,
+            : error instanceof RateLimitError
+              ? error.message
+              : SEND_ERROR,
         ),
     });
   };

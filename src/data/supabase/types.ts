@@ -504,6 +504,16 @@ export type Database = {
       };
       is_store_member: { Args: { p_store_id: string }; Returns: boolean };
       is_store_owner: { Args: { p_store_id: string }; Returns: boolean };
+      mark_order_seen: { Args: { p_order_id: string }; Returns: string };
+      public_catalog: { Args: { p_slug: string }; Returns: Json };
+      set_order_customer: {
+        Args: { p_customer_id: string; p_order_id: string };
+        Returns: string;
+      };
+      submit_catalog_request: {
+        Args: { p_request: Json; p_slug: string };
+        Returns: Json;
+      };
       transition_order: {
         Args: {
           p_order_id: string;

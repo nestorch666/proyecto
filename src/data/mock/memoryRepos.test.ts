@@ -6,6 +6,7 @@ import {
   InvalidPhoneError,
   NotFoundError,
   OrderTransitionError,
+  RateLimitError,
 } from "../repositories";
 import {
   createMemoryRepos,
@@ -785,6 +786,88 @@ describe("9.2 · catálogo público", () => {
       );
       expect(receipt.orderNumber).toMatch(/^#\d{4,}$/);
       expect(await repos.orders.list()).toHaveLength(before);
+    });
+
+    describe("límites por hora (9.5)", () => {
+      let clock = NOW;
+      const makeClocked = () => {
+        clock = NOW;
+        let n = 0;
+        return createMemoryRepos({
+          storage: null,
+          latencyMs: 0,
+          now: () => clock,
+          idFactory: () => `lim_${++n}`,
+        });
+      };
+
+      it("un teléfono envía 3 por hora; la 4.ª → RateLimitError('phone') y no guarda", async () => {
+        const repos = makeClocked();
+        const { variant } = await pickVariant(repos);
+        for (let i = 0; i < 3; i++) {
+          await repos.publicCatalog.submitRequest(SLUG, form(variant.id));
+        }
+        const before = (await repos.orders.list()).length;
+        const err = await repos.publicCatalog
+          .submitRequest(SLUG, form(variant.id))
+          .catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(RateLimitError);
+        expect((err as RateLimitError).scope).toBe("phone");
+        expect(await repos.orders.list()).toHaveLength(before);
+      });
+
+      it("otro teléfono sí puede, y pasada la hora el mismo vuelve a poder", async () => {
+        const repos = makeClocked();
+        const { variant } = await pickVariant(repos);
+        for (let i = 0; i < 3; i++) {
+          await repos.publicCatalog.submitRequest(SLUG, form(variant.id));
+        }
+        await expect(
+          repos.publicCatalog.submitRequest(
+            SLUG,
+            form(variant.id, { phone: "+50577009999" }),
+          ),
+        ).resolves.toBeDefined();
+        clock = new Date(NOW.getTime() + 61 * 60_000);
+        await expect(
+          repos.publicCatalog.submitRequest(SLUG, form(variant.id)),
+        ).resolves.toBeDefined();
+      });
+
+      it("la tienda recibe como máximo 60 por hora aunque cambien de teléfono", async () => {
+        const repos = makeClocked();
+        const { variant } = await pickVariant(repos);
+        for (let i = 0; i < 60; i++) {
+          await repos.publicCatalog.submitRequest(
+            SLUG,
+            form(variant.id, {
+              phone: `+5057700${String(i).padStart(4, "0")}`,
+            }),
+          );
+        }
+        const err = await repos.publicCatalog
+          .submitRequest(SLUG, form(variant.id, { phone: "+50577990000" }))
+          .catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(RateLimitError);
+        expect((err as RateLimitError).scope).toBe("store");
+      });
+
+      it("el campo trampa y los pedidos que no son del catálogo no cuentan", async () => {
+        const repos = makeClocked();
+        const { variant } = await pickVariant(repos);
+        for (let i = 0; i < 5; i++) {
+          await repos.publicCatalog.submitRequest(
+            SLUG,
+            form(variant.id, { website: "http://spam" }),
+          );
+        }
+        for (let i = 0; i < 3; i++) {
+          await repos.publicCatalog.submitRequest(SLUG, form(variant.id));
+        }
+        await expect(
+          repos.publicCatalog.submitRequest(SLUG, form(variant.id)),
+        ).rejects.toBeInstanceOf(RateLimitError);
+      });
     });
 
     it("catálogo apagado o link ajeno → NotFoundError y no guarda", async () => {

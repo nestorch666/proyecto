@@ -184,6 +184,10 @@ export const CATALOG_LIMITS = {
   maxUnits: 240,
   nameMin: 2,
   nameMax: 60,
+  /** Solicitudes por hora desde un mismo teléfono. */
+  perPhonePerHour: 3,
+  /** Solicitudes por hora a una misma tienda (aunque cambien de teléfono). */
+  perStorePerHour: 60,
 } as const;
 
 /** Variante vista por el público: solo disponible / agotado, nunca el stock. */

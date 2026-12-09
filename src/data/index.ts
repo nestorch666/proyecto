@@ -13,6 +13,7 @@ export {
   InvalidPhoneError,
   NotFoundError,
   OrderTransitionError,
+  RateLimitError,
 } from "./repositories";
 
 let mock: MemoryRepos | undefined;

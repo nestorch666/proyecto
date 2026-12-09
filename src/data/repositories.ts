@@ -134,6 +134,7 @@ export interface PublicCatalogRepo {
   /**
    * Registra la solicitud como pedido "Preguntó" (canal catálogo). No aparta stock.
    * Si el teléfono ya es de un cliente se vincula sin modificar sus datos.
+   * `RateLimitError` si el teléfono (3/hora) o la tienda (60/hora) superan el límite.
    */
   submitRequest(slug: string, request: CatalogRequest): Promise<CatalogReceipt>;
 }
@@ -170,6 +171,18 @@ export class InvalidPhoneError extends Error {
   constructor() {
     super("Teléfono inválido");
     this.name = "InvalidPhoneError";
+  }
+}
+
+/** Demasiadas solicitudes seguidas del mismo teléfono o a la misma tienda. */
+export class RateLimitError extends Error {
+  constructor(readonly scope: "phone" | "store") {
+    super(
+      scope === "phone"
+        ? "Ya enviaste varias solicitudes. Intenta de nuevo en un rato."
+        : "La tienda recibió muchas solicitudes. Intenta de nuevo en un rato.",
+    );
+    this.name = "RateLimitError";
   }
 }
 

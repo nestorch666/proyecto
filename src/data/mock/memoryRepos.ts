@@ -7,6 +7,7 @@ import {
   unitPrice,
 } from "../../domain/pricing";
 import {
+  CATALOG_LIMITS,
   CATALOG_PACK_UNITS,
   type CatalogRequest,
   CatalogRequestSchema,
@@ -31,6 +32,7 @@ import {
   InvalidPhoneError,
   NotFoundError,
   OrderTransitionError,
+  RateLimitError,
   type Repositories,
 } from "../repositories";
 import { createSeed, type SeedData } from "./seed";
@@ -550,6 +552,21 @@ export function createMemoryRepos(
         // pero no se guarda nada.
         if (request.website.trim() !== "") {
           return { orderNumber: nextOrderNumber() };
+        }
+
+        // Límites por hora (los mismos que aplica la base): por teléfono y por tienda.
+        const since = now().getTime() - 60 * 60_000;
+        const recent = state.orders.filter(
+          (o) => o.channel === "catalogo" && Date.parse(o.createdAt) > since,
+        );
+        if (
+          recent.filter((o) => o.contactPhone === phone).length >=
+          CATALOG_LIMITS.perPhonePerHour
+        ) {
+          throw new RateLimitError("phone");
+        }
+        if (recent.length >= CATALOG_LIMITS.perStorePerHour) {
+          throw new RateLimitError("store");
         }
 
         const items = request.items.map((line) => {
