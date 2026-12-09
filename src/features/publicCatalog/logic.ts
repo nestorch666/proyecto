@@ -5,9 +5,13 @@ import {
   type CatalogPack,
   type CatalogRequest,
   type CatalogRequestItem,
+  CatalogRequestItemSchema,
   CatalogRequestSchema,
+  type PublicProduct,
+  type PublicVariant,
 } from "../../domain/schemas";
 import { normalizePhone } from "../../lib/phone";
+import { compareSizes, normalizeText } from "../catalog/logic";
 
 /** Unidades (prendas) que trae una presentación. */
 export function packUnits(pack: CatalogPack): number {
@@ -183,3 +187,144 @@ export function validateSlug(slug: string): string | null {
   if (RESERVED_SLUGS.includes(slug)) return "Ese nombre no está disponible";
   return null;
 }
+
+// ------------------------------------------------------------------
+// Pantalla pública: textos, filtros y selección guardada (9.3)
+// ------------------------------------------------------------------
+
+/** "1 prenda" / "24 prendas". */
+export function describeUnits(units: number): string {
+  return `${units} ${units === 1 ? "prenda" : "prendas"}`;
+}
+
+/** Texto del chip de presentación: "Unidad", "Tercio · 3", "Docena · 12". */
+export function packChipLabel(pack: CatalogPack): string {
+  const { singular, units } = CATALOG_PACK_LABELS[pack];
+  const name = singular.charAt(0).toUpperCase() + singular.slice(1);
+  return units === 1 ? name : `${name} · ${units}`;
+}
+
+export type PublicFilters = { query: string; size: string };
+export const EMPTY_PUBLIC_FILTERS: PublicFilters = { query: "", size: "" };
+
+/** ¿Tiene al menos una talla/color disponible? */
+export function isProductAvailable(product: PublicProduct): boolean {
+  return product.variants.some((v) => v.available);
+}
+
+/** Tallas disponibles en todo el catálogo, en orden natural (para los chips). */
+export function publicSizes(products: ReadonlyArray<PublicProduct>): string[] {
+  const sizes = new Set<string>();
+  for (const p of products) {
+    for (const v of p.variants) if (v.available) sizes.add(v.size);
+  }
+  return [...sizes].sort(compareSizes);
+}
+
+/** Búsqueda por nombre o categoría (sin acentos) y filtro de talla disponible. */
+export function filterPublicProducts(
+  products: ReadonlyArray<PublicProduct>,
+  filters: PublicFilters,
+): PublicProduct[] {
+  const q = normalizeText(filters.query);
+  return products.filter((p) => {
+    if (
+      q &&
+      !normalizeText(p.name).includes(q) &&
+      !normalizeText(p.category).includes(q)
+    ) {
+      return false;
+    }
+    if (filters.size) {
+      return p.variants.some((v) => v.available && v.size === filters.size);
+    }
+    return true;
+  });
+}
+
+export type ColorGroup = {
+  color: string;
+  /** Tallas del color en orden natural. */
+  variants: PublicVariant[];
+  /** Tiene alguna talla disponible. */
+  available: boolean;
+};
+
+/** Variantes agrupadas por color (en orden de aparición) con las tallas ordenadas. */
+export function groupByColor(
+  variants: ReadonlyArray<PublicVariant>,
+): ColorGroup[] {
+  const groups = new Map<string, PublicVariant[]>();
+  for (const v of variants) {
+    const list = groups.get(v.color) ?? [];
+    list.push(v);
+    groups.set(v.color, list);
+  }
+  return [...groups].map(([color, list]) => {
+    const sorted = [...list].sort((a, b) => compareSizes(a.size, b.size));
+    return {
+      color,
+      variants: sorted,
+      available: sorted.some((v) => v.available),
+    };
+  });
+}
+
+/** Color que arranca marcado: el primero con alguna talla disponible. */
+export function firstAvailableColor(
+  groups: ReadonlyArray<ColorGroup>,
+): string | undefined {
+  return groups.find((g) => g.available)?.color;
+}
+
+/** Talla que arranca marcada: solo si el color tiene exactamente una disponible. */
+export function onlyAvailableSize(group: ColorGroup | undefined): string {
+  const open = group?.variants.filter((v) => v.available) ?? [];
+  return open.length === 1 ? (open[0]?.size ?? "") : "";
+}
+
+export type CatalogVariantInfo = {
+  product: PublicProduct;
+  variant: PublicVariant;
+};
+
+/** Índice variante → prenda, para mostrar "Mi selección" sin volver a buscar. */
+export function indexCatalog(
+  products: ReadonlyArray<PublicProduct>,
+): Map<string, CatalogVariantInfo> {
+  const index = new Map<string, CatalogVariantInfo>();
+  for (const product of products) {
+    for (const variant of product.variants) {
+      index.set(variant.id, { product, variant });
+    }
+  }
+  return index;
+}
+
+/**
+ * Lee la selección guardada en el navegador. Si el texto está dañado o no
+ * cumple los límites, descarta lo inválido en vez de romper la pantalla.
+ */
+export function parseStoredSelection(raw: string | null): CatalogRequestItem[] {
+  if (!raw) return [];
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(data)) return [];
+  const valid: CatalogRequestItem[] = [];
+  for (const entry of data) {
+    const parsed = CatalogRequestItemSchema.safeParse(entry);
+    if (parsed.success) valid.push(parsed.data);
+  }
+  // Re-agregar una por una aplica los límites y junta las repetidas.
+  return valid.reduce<CatalogRequestItem[]>(
+    (acc, item) => addToSelection(acc, item).items,
+    [],
+  );
+}
+
+/** Mensaje claro cuando no se puede agregar más (ver `addToSelection`). */
+export const SELECTION_LIMIT_MESSAGE = `Máximo ${CATALOG_LIMITS.maxLines} prendas distintas, ${CATALOG_LIMITS.maxPackCount} por presentación y ${CATALOG_LIMITS.maxUnits} prendas en total.`;

@@ -207,3 +207,37 @@ export function buildPaymentReminder(input: PaymentReminderInput): string {
   if (info) parts.push(`Datos de pago:\n${info}`);
   return wellFormed(parts.join("\n"));
 }
+
+export type CatalogRequestMessageInput = {
+  /** Ej. "#0042". */
+  orderNumber: string;
+  storeName: string;
+  customerName: string;
+  lines: ReadonlyArray<{
+    /** Ej. "2 docenas (24 u.)". */
+    quantity: string;
+    name: string;
+    size: string;
+    color: string;
+  }>;
+};
+
+/**
+ * Aviso de la clienta a la tienda tras enviar su solicitud del catálogo.
+ * Sin precios ni totales: la cotización la hace la tienda.
+ */
+export function buildCatalogRequestMessage(
+  input: CatalogRequestMessageInput,
+): string {
+  const name = firstName(input.customerName);
+  const lines = input.lines.map(
+    (l) => `• ${l.quantity} de ${l.name} (talla ${l.size}, ${l.color})`,
+  );
+  return wellFormed(
+    [
+      `Hola ${input.storeName} 👋 Soy ${name}. Acabo de enviar la solicitud ${input.orderNumber} desde el catálogo:`,
+      ...lines,
+      "¿Me confirman disponibilidad y precio? Gracias 🙌",
+    ].join("\n"),
+  );
+}

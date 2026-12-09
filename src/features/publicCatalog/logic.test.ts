@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CATALOG_PACK_LABELS } from "../../domain/labels";
+import type { PublicProduct, PublicVariant } from "../../domain/schemas";
 import {
   CATALOG_PACKS,
   type CatalogRequestItem,
@@ -8,8 +9,19 @@ import {
 import {
   addToSelection,
   describeQuantity,
+  describeUnits,
+  EMPTY_PUBLIC_FILTERS,
+  filterPublicProducts,
+  firstAvailableColor,
+  groupByColor,
+  indexCatalog,
+  isProductAvailable,
   itemUnits,
+  onlyAvailableSize,
+  packChipLabel,
   packUnits,
+  parseStoredSelection,
+  publicSizes,
   RESERVED_SLUGS,
   SLUG_MAX,
   setLineCount,
@@ -273,5 +285,165 @@ describe("PublicProduct", () => {
     });
     expect(parsed).not.toHaveProperty("wholesalePrice");
     expect(parsed.variants[0]).not.toHaveProperty("stock");
+  });
+});
+
+// ------------------------------------------------------------------ 9.3
+
+const pv = (
+  id: string,
+  size: string,
+  color: string,
+  available = true,
+): PublicVariant => ({ id, size, color, available });
+const pp = (
+  id: string,
+  name: string,
+  category: string,
+  variants: PublicVariant[],
+): PublicProduct => ({ id, name, category, price: 10000, variants });
+
+const jean = pp("p1", "Jean Mom", "Jeans", [
+  pv("a", "30", "Azul"),
+  pv("b", "28", "Azul"),
+  pv("c", "32", "Negro", false),
+]);
+const blusa = pp("p2", "Blusa Lino", "Blusas", [
+  pv("d", "M", "Blanco"),
+  pv("e", "S", "Blanco"),
+  pv("f", "L", "Blanco", false),
+]);
+const agotada = pp("p3", "Vestido Ñandú", "Vestidos", [
+  pv("g", "M", "Rojo", false),
+]);
+
+describe("textos de cantidad", () => {
+  it("describeUnits", () => {
+    expect(describeUnits(1)).toBe("1 prenda");
+    expect(describeUnits(24)).toBe("24 prendas");
+  });
+
+  it("packChipLabel", () => {
+    expect(packChipLabel("unit")).toBe("Unidad");
+    expect(packChipLabel("third")).toBe("Tercio · 3");
+    expect(packChipLabel("half_dozen")).toBe("Media docena · 6");
+    expect(packChipLabel("dozen")).toBe("Docena · 12");
+  });
+});
+
+describe("filtros del catálogo público", () => {
+  const all = [jean, blusa, agotada];
+
+  it("isProductAvailable", () => {
+    expect(isProductAvailable(jean)).toBe(true);
+    expect(isProductAvailable(agotada)).toBe(false);
+  });
+
+  it("publicSizes: solo disponibles, en orden natural y sin repetir", () => {
+    expect(publicSizes(all)).toEqual(["S", "M", "28", "30"]);
+    expect(publicSizes([agotada])).toEqual([]);
+  });
+
+  it("sin filtros devuelve todo", () => {
+    expect(filterPublicProducts(all, EMPTY_PUBLIC_FILTERS)).toHaveLength(3);
+  });
+
+  it("busca por nombre o categoría, sin acentos ni mayúsculas", () => {
+    const ids = (q: string) =>
+      filterPublicProducts(all, { query: q, size: "" }).map((p) => p.id);
+    expect(ids("jean")).toEqual(["p1"]);
+    expect(ids("BLUSAS")).toEqual(["p2"]);
+    expect(ids("nandu")).toEqual(["p3"]);
+    expect(ids("zzz")).toEqual([]);
+  });
+
+  it("talla: solo coincide si esa talla está disponible", () => {
+    const ids = (size: string) =>
+      filterPublicProducts(all, { query: "", size }).map((p) => p.id);
+    expect(ids("30")).toEqual(["p1"]);
+    expect(ids("32")).toEqual([]); // existe pero agotada
+    expect(ids("M")).toEqual(["p2"]); // el vestido M está agotado
+  });
+
+  it("búsqueda y talla se combinan", () => {
+    expect(
+      filterPublicProducts(all, { query: "jean", size: "30" }),
+    ).toHaveLength(1);
+    expect(filterPublicProducts(all, { query: "jean", size: "M" })).toEqual([]);
+  });
+});
+
+describe("variantes por color", () => {
+  it("agrupa por color, ordena las tallas y marca disponibilidad", () => {
+    const groups = groupByColor(jean.variants);
+    expect(groups.map((g) => g.color)).toEqual(["Azul", "Negro"]);
+    expect(groups[0]?.variants.map((v) => v.size)).toEqual(["28", "30"]);
+    expect(groups.map((g) => g.available)).toEqual([true, false]);
+  });
+
+  it("firstAvailableColor salta los colores agotados", () => {
+    const groups = groupByColor([
+      pv("x", "M", "Rojo", false),
+      pv("y", "M", "Verde"),
+    ]);
+    expect(firstAvailableColor(groups)).toBe("Verde");
+    expect(
+      firstAvailableColor(groupByColor([pv("z", "M", "Rojo", false)])),
+    ).toBe(undefined);
+  });
+
+  it("onlyAvailableSize: solo si hay exactamente una disponible", () => {
+    const one = groupByColor([
+      pv("a", "U", "Negro"),
+      pv("b", "S", "Negro", false),
+    ]);
+    expect(onlyAvailableSize(one[0])).toBe("U");
+    const two = groupByColor([pv("a", "S", "Negro"), pv("b", "M", "Negro")]);
+    expect(onlyAvailableSize(two[0])).toBe("");
+    expect(onlyAvailableSize(undefined)).toBe("");
+  });
+
+  it("indexCatalog busca una variante y su prenda", () => {
+    const index = indexCatalog([jean, blusa]);
+    expect(index.get("d")?.product.name).toBe("Blusa Lino");
+    expect(index.get("c")?.variant.available).toBe(false);
+    expect(index.get("nope")).toBeUndefined();
+  });
+});
+
+describe("selección guardada (parseStoredSelection)", () => {
+  it("vacío, dañado o de otro tipo → []", () => {
+    expect(parseStoredSelection(null)).toEqual([]);
+    expect(parseStoredSelection("")).toEqual([]);
+    expect(parseStoredSelection("{no es json")).toEqual([]);
+    expect(parseStoredSelection('{"a":1}')).toEqual([]);
+  });
+
+  it("ida y vuelta", () => {
+    const items = [line("a", "dozen", 2), line("b", "unit", 3)];
+    expect(parseStoredSelection(JSON.stringify(items))).toEqual(items);
+  });
+
+  it("descarta entradas inválidas y conserva las buenas", () => {
+    const raw = JSON.stringify([
+      line("a", "dozen", 2),
+      { variantId: "b", pack: "caja", packCount: 1 },
+      { variantId: "c", pack: "unit", packCount: 0 },
+      "basura",
+    ]);
+    expect(parseStoredSelection(raw)).toEqual([line("a", "dozen", 2)]);
+  });
+
+  it("junta repetidas y respeta los límites", () => {
+    const merged = parseStoredSelection(
+      JSON.stringify([line("a", "unit", 2), line("a", "unit", 3)]),
+    );
+    expect(merged).toEqual([line("a", "unit", 5)]);
+    const many = Array.from({ length: 14 }, (_, i) => line(`v${i}`, "unit", 1));
+    expect(parseStoredSelection(JSON.stringify(many))).toHaveLength(10);
+    const heavy = [line("a", "dozen", 20), line("b", "dozen", 5)];
+    expect(
+      totalUnits(parseStoredSelection(JSON.stringify(heavy))),
+    ).toBeLessThanOrEqual(240);
   });
 });

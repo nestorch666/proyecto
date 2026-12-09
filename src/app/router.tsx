@@ -24,6 +24,16 @@ function ShellFallback() {
 
 export const router = createBrowserRouter([
   {
+    // Catálogo público: sin sesión, sin barra de navegación del CRM.
+    path: "c/:slug",
+    HydrateFallback: ShellFallback,
+    ErrorBoundary: RouteErrorScreen,
+    ...lazyPage(
+      () => import("../features/publicCatalog/pages/PublicCatalogPage"),
+      "PublicCatalogPage",
+    ),
+  },
+  {
     element: <GuestGate need="none" />,
     HydrateFallback: ShellFallback,
     ErrorBoundary: RouteErrorScreen,

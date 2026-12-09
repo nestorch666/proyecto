@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCatalogRequestMessage,
   buildOrderMessage,
   buildPaymentReminder,
   buildQuoteMessage,
@@ -257,5 +258,59 @@ describe("buildOrderMessage · datos de pago (7.1)", () => {
     expect(
       buildOrderMessage({ ...base, status: "quoted", paidAmount: 0 }),
     ).not.toContain("Datos de pago");
+  });
+});
+
+describe("buildCatalogRequestMessage (aviso a la tienda)", () => {
+  const input = {
+    orderNumber: "#0042",
+    storeName: "Casa Urbana",
+    customerName: "Ana María Pérez",
+    lines: [
+      {
+        quantity: "2 docenas (24 u.)",
+        name: "Jean Mom",
+        size: "30",
+        color: "Azul",
+      },
+      { quantity: "1 unidad", name: "Blusa Lino", size: "M", color: "Blanco" },
+    ],
+  };
+
+  it("saluda a la tienda, se presenta con el primer nombre y lista las prendas", () => {
+    expect(buildCatalogRequestMessage(input)).toBe(
+      [
+        "Hola Casa Urbana 👋 Soy Ana. Acabo de enviar la solicitud #0042 desde el catálogo:",
+        "• 2 docenas (24 u.) de Jean Mom (talla 30, Azul)",
+        "• 1 unidad de Blusa Lino (talla M, Blanco)",
+        "¿Me confirman disponibilidad y precio? Gracias 🙌",
+      ].join("\n"),
+    );
+  });
+
+  it("no incluye precios ni totales", () => {
+    expect(buildCatalogRequestMessage(input)).not.toMatch(/C\$|\$|Total/);
+  });
+
+  it("el enlace codifica acentos, emojis, & y saltos de línea", () => {
+    const message = buildCatalogRequestMessage({
+      ...input,
+      storeName: "Moda & Ñandú",
+    });
+    const url = buildWhatsAppUrl(message, "+50588881234");
+    expect(url.startsWith("https://wa.me/50588881234?text=")).toBe(true);
+    const text = new URL(url).searchParams.get("text");
+    expect(text).toBe(message);
+    expect(url).toContain("%26"); // &
+    expect(url).toContain("%0A"); // salto de línea
+    expect(url).not.toContain(" ");
+  });
+
+  it("un emoji partido no rompe la codificación", () => {
+    const broken = buildCatalogRequestMessage({
+      ...input,
+      customerName: "Ana\uD83D",
+    });
+    expect(() => buildWhatsAppUrl(broken, "+50588881234")).not.toThrow();
   });
 });
