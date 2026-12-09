@@ -13,7 +13,9 @@ algo falla. Complementa a `docs/supabase-nube.md` (pasos de Supabase con detalle
 | **GitHub** | Código; cada push a la rama de producción despliega en Vercel | repo `nestorch666/proyecto` |
 
 No hay servidor propio: toda la lógica de negocio que mueve stock vive en funciones de Postgres
-(`create_order`, `transition_order`, `add_payment`, `dashboard_metrics`, `import_*`).
+(`create_order`, `transition_order`, `add_payment`, `dashboard_metrics`, `import_*`). El catálogo
+público (`/c/<link>`) lo usa gente **sin sesión** y solo puede ejecutar dos funciones:
+`public_catalog` y `submit_catalog_request` (§10).
 
 URL de producción: la de Vercel (`https://<proyecto>.vercel.app`). Sin dominio propio por ahora.
 Sentry: **no** instalado (decisión: se evalúa cuando haya tiendas operando).
@@ -25,13 +27,16 @@ Sentry: **no** instalado (decisión: se evalúa cuando haya tiendas operando).
 - **8.9b (pendiente, la hace una persona):** pegar las migraciones faltantes en la nube, cargar las
   variables en Vercel, correr las pruebas de humo contra la URL real, activar copias de seguridad y
   poner a una tienda piloto a usar la app (es la tarea 7.4). Sigue el §3 y marca el checklist del §9.
+- **9.7 (catálogo público; documentación hecha, el resto lo hace una persona):** migraciones `0008`
+  y `0009`, prueba de punta a punta en un celular, compartir el link con la tienda piloto y medir el
+  spam. Ver §10 y los puntos del §9.
 
 ## 3. Despliegue paso a paso
 
 ### 3.1 Supabase (una vez)
 
 1. Migraciones: pega en **SQL Editor**, una por una y en orden, las de `supabase/migrations/`
-   (`0001` … `0007`; la tabla está en `docs/supabase-nube.md` §1). Cada una debe terminar con
+   (`0001` … `0009`; la tabla está en `docs/supabase-nube.md` §1). Cada una debe terminar con
    "Success. No rows returned". Si agregas una nueva en el futuro, pégala **antes** de desplegar
    el código que la usa.
 2. Auth y correo: plantillas **Confirm sign up** y **Magic link** con `{{ .Token }}`, SMTP de Brevo y
@@ -75,7 +80,9 @@ npm run test:smoke
 
 Comprueban: la app abre en `/acceso` y protege las rutas (también con enlace directo), el manifest y
 el service worker se sirven, las **cabeceras de seguridad** están puestas, y en Supabase **sin sesión
-no se ve ningún dato ni se pueden ejecutar las funciones**.
+no se ve ningún dato** y **solo se pueden ejecutar `public_catalog` y `submit_catalog_request`**
+(el resto de las funciones responde 401). Además, un link público inexistente (`/c/…`) muestra
+"Catálogo no disponible" en vez de pedir sesión.
 
 El flujo completo (registro → tienda → cliente → prenda → apartado con abono → Inicio) solo corre
 contra Supabase **local**, porque necesita leer el código del buzón de pruebas:
@@ -131,6 +138,10 @@ Primero pide: correo con el que entra, hora aproximada, captura de pantalla y mo
 | Entra pero pide crear tienda otra vez | Entró con otro correo | Confirmar el correo; revisar `store_members` (§8) |
 | Inicio vacío o con error en la nube | Falta `0006_metrics.sql` | Pegarla en SQL Editor |
 | Importar CSV falla con error | Falta `0007_import.sql` | Pegarla en SQL Editor |
+| El link del catálogo dice "Catálogo no disponible" | Catálogo apagado, link mal escrito o cambiado en Ajustes | Ajustes → Catálogo público: activarlo, guardar y copiar el link de nuevo (§10) |
+| La clienta ve "Ya enviaste varias solicitudes" | Límite: 3 por hora por teléfono (60 por hora en toda la tienda) | Esperar una hora o escribirle por WhatsApp; es el anti-spam (§10) |
+| Las solicitudes no aparecen en Pedidos | Faltan `0008`/`0009`, o el catálogo se envió a otra tienda (link distinto) | Verificación del §10 y revisar el link guardado en Ajustes |
+| El catálogo público no carga y la consola dice `rpc/public_catalog` 404 | Falta `0009_public_catalog.sql` | Pegarla en SQL Editor (después de 0008) |
 | "No hay stock suficiente" al apartar | Otro pedido tomó el stock | Es correcto: revisar el stock en Catálogo y reintentar |
 | El stock no cuadra | Ajuste manual o pedido cancelado | Revisar el historial del pedido (Pedidos) y `variants.stock`; el stock solo cambia por pedidos o por ajuste en Catálogo |
 | La foto no sube y dice "No se pudo guardar la prenda" | Una CSP que bloquea `blob:` en `connect-src` (pasó en el primer despliegue), o: pesa >1 MiB tras comprimir, formato no admitido, falta `0005` o sin red | Probar otra foto (jpeg/png/webp); revisar Storage → `product-photos` |
@@ -169,13 +180,22 @@ quedan sin cliente) o `delete from public.customers where id = '<id>'`.
 
 ## 9. Checklist de salida a producción (8.9b)
 
-- [ ] Migraciones `0001`–`0007` aplicadas en la nube (`select proname from pg_proc where proname in
-      ('dashboard_metrics','import_catalog','import_customers','create_order')` devuelve las cuatro).
+- [ ] Migraciones `0001`–`0009` aplicadas en la nube (`select proname from pg_proc where proname in
+      ('dashboard_metrics','import_catalog','import_customers','create_order','public_catalog',
+      'submit_catalog_request','mark_order_seen','set_order_customer')` devuelve las ocho).
 - [ ] Plantillas de correo con `{{ .Token }}`, SMTP de Brevo y *Site URL* correctos.
 - [ ] Variables de Production cargadas en Vercel y redespliegue hecho.
 - [ ] `npm run test:smoke` con `SMOKE_URL` en verde (incluye cabeceras).
 - [ ] **Prueba manual en un celular real:** entrar con código, crear la tienda, subir una foto,
       cotizar, apartar con abono y enviar por WhatsApp, ver el Inicio, instalar la PWA.
+- [ ] **Catálogo público (9.7):** verificación de permisos del §10 (solo 2 funciones para `anon`) y
+      `npm run test:smoke` con `SMOKE_URL` en verde (incluye el link público).
+- [ ] **Prueba del catálogo en un celular real, en producción:** Ajustes → activar el catálogo y
+      guardar; copiar el link y abrirlo (idealmente en una pestaña privada, sin sesión); ver que
+      cargan las fotos y los precios; pedir una prenda (probar una docena); verificar que llega a
+      Pedidos con "Nuevo", que se ve el contacto, que "Escribir por WhatsApp" abre el chat y que
+      "Armar cotización" precarga las prendas.
+- [ ] **Catálogo con la tienda piloto:** link compartido; revisar el spam (§10) a los 2–3 días.
 - [ ] Una exportación `pg_dump` hecha y una restauración de prueba comprobada.
 - [ ] Tienda piloto usando la app una semana; anotar incidencias abajo.
 
@@ -184,3 +204,69 @@ quedan sin cliente) o `delete from public.customers where id = '<id>'`.
 | Fecha | Qué pasó | Causa | Qué se hizo |
 |---|---|---|---|
 | | | | |
+
+## 10. Catálogo público (Etapa 3)
+
+La tienda activa su link en **Ajustes → Catálogo público** (interruptor, link, WhatsApp). La clienta
+abre `https://<proyecto>.vercel.app/c/<link>`, elige prendas y presentación (unidad, tercio, media
+docena, docena) y deja nombre y teléfono. La solicitud llega a **Pedidos → Preguntó** con la
+insignia "Nuevo" y el canal Catálogo; la tienda la abre, escribe por WhatsApp, la guarda o vincula
+como cliente y arma la cotización. No aparta stock.
+
+**Qué ve el público:** solo prendas activas con precio de venta y "Disponible/Agotado". Nunca el
+stock exacto, el precio mayorista, clientes ni pedidos. El rol sin sesión (`anon`) no puede leer
+ninguna tabla.
+
+**Anti-spam:** campo trampa oculto (si se llena, se responde "OK" y no se guarda nada), máximo
+3 solicitudes por hora por teléfono y 60 por hora por tienda, 10 líneas y 240 prendas por
+solicitud, y 20 presentaciones por línea.
+
+**Verificación después de aplicar `0008` y `0009`** (SQL Editor):
+
+```sql
+-- Debe devolver EXACTAMENTE: public_catalog, submit_catalog_request
+select routine_name from information_schema.routine_privileges
+where grantee = 'anon' and routine_schema = 'public' and privilege_type = 'EXECUTE'
+order by 1;
+
+-- Con el catálogo activo (cambia 'tu-link'): devuelve la tienda y sus prendas
+select public.public_catalog('tu-link');
+```
+
+**Medir el spam real** (revisar a los 2–3 días de compartir el link y luego cada semana):
+
+```sql
+-- Solicitudes del catálogo por día (últimos 14 días)
+select created_at::date as dia, count(*) as solicitudes,
+       count(distinct contact_phone) as telefonos
+from public.orders
+where channel = 'catalogo' and created_at > now() - interval '14 days'
+group by 1 order by 1 desc;
+
+-- Teléfonos que más insisten (posible abuso)
+select contact_phone, count(*) as solicitudes, min(created_at) as primera, max(created_at) as ultima
+from public.orders
+where channel = 'catalogo' and created_at > now() - interval '7 days'
+group by 1 having count(*) >= 3 order by 2 desc;
+
+-- Solicitudes que la tienda nunca abrió (tal vez ruido) con su total
+select number, contact_name, contact_phone, total, created_at
+from public.orders
+where channel = 'catalogo' and seen_at is null and created_at < now() - interval '2 days'
+order by created_at;
+```
+
+Señales de abuso: muchos teléfonos distintos con nombres sin sentido a la misma hora, o solicitudes
+de 240 prendas que nadie reconoce. Si pasa: apagar el catálogo en Ajustes (el link deja de
+funcionar al instante), o cambiar el link a uno nuevo; para limpiar, borra las solicitudes falsas
+(`delete from public.orders where channel = 'catalogo' and id in (...)`; sus prendas se borran en
+cascada). Los límites (3/hora y 60/hora) están en `0009_public_catalog.sql`: para cambiarlos, una
+migración nueva que reemplace la función `submit_catalog_request`.
+
+**Cambiar el link:** el link anterior deja de funcionar (no hay redirección). Avísale a quien lo
+tenga.
+
+**Cabeceras de seguridad:** no hace falta tocar `vercel.json` para el catálogo: las fotos salen de
+`https://*.supabase.co` (ya permitido en `img-src`) y WhatsApp se abre como navegación, no como
+recurso de la página.
+
