@@ -264,6 +264,8 @@ Decisiones acordadas:
 - Se muestran **todas las prendas activas** con su **precio de venta** (minorista). Nunca el precio mayorista, el stock exacto, clientes ni pedidos.
 - Cada talla/color se ve **Disponible** o **Agotado** (agotado tachado y no seleccionable).
 - **Cantidad por presentación**: Unidad (1) · Tercio (3) · Media docena (6) · Docena (12), más cuántas de esa presentación (ej. "2 docenas" = 24 prendas). Se guarda la presentación elegida **y** las unidades, para que la tienda vea exactamente lo que pidió la clienta.
+- Cada presentación es de **una misma talla y color** (una docena surtida = varias líneas).
+- El catálogo muestra el precio "c/u" **sin total**, con la nota "Por cantidad te damos precio especial" (el mayorista se aplica al cotizar).
 - La solicitud **no aparta stock** (es una consulta); el texto lo aclara: "Te escribiremos para confirmar".
 - Seguridad: el rol anónimo sigue sin leer tablas; solo dos RPC públicas (`public_catalog`, `submit_catalog_request`). Si el teléfono ya es cliente, el pedido se vincula **sin modificar sus datos**; si no, nombre y teléfono quedan en el pedido con botón "Guardar como cliente".
 - Anti-spam: campo trampa, máx. 10 líneas y 240 unidades por solicitud, máx. ~3 solicitudes por teléfono por hora (en la BD). Captcha solo si aparece abuso.
