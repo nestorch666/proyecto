@@ -334,9 +334,9 @@ Decisiones acordadas:
   - Objetivo: aplicar `0008` y `0009` en la nube, actualizar `docs/operacion.md`, compartir el link con la tienda piloto y medir spam real.
   - Hecho (documentación): `docs/supabase-nube.md` (filas de 0008/0009, ejecutarlas por separado, verificación) y `docs/operacion.md` (mapa, pruebas de humo, síntomas de soporte, checklist §9 y nueva sección §10 "Catálogo público" con las consultas para medir el spam). Las migraciones 0008 y 0009 ya se aplicaron en la nube y la verificación de permisos de `anon` dio solo `public_catalog` y `submit_catalog_request`. `vercel.json` no necesita cambios (las fotos salen de `*.supabase.co`, ya permitido).
   - Pendiente (persona):
-    - [ ] Merge a `main` y despliegue en Vercel.
+    - [x] Merge a `main` y despliegue en Vercel.
     - [ ] `SMOKE_URL=<url> SMOKE_SUPABASE_URL=… SMOKE_SUPABASE_ANON_KEY=… npm run test:smoke` en verde.
-    - [ ] Prueba de punta a punta en el celular, en producción (checklist del §9 de `docs/operacion.md`): activar el catálogo, abrir el link sin sesión, enviar una solicitud, verla en Pedidos como "Nuevo", abrirla, escribir por WhatsApp y armar la cotización.
+    - [x] Prueba de punta a punta en el celular, en producción (checklist del §9 de `docs/operacion.md`): activar el catálogo, abrir el link sin sesión, enviar una solicitud, verla en Pedidos como "Nuevo", abrirla, escribir por WhatsApp y armar la cotización. Hecha por la persona: catálogo activado, link abierto en incógnito, cotización simulada y, con un número ya guardado en Clientes, la solicitud se vinculó al cliente existente. Todo bien.
     - [ ] (Opcional) flujo completo contra Supabase local con Docker: `npm run db:start && npm run db:reset && SMOKE_MAILPIT_URL=http://127.0.0.1:54324 npm run test:smoke`, y `npm run db:test` (pgTAP real de `public_catalog.test.sql`).
     - [ ] Compartir el link con la tienda piloto y revisar el spam a los 2–3 días con las consultas del §10.
   - Listo: link público funcionando con la tienda piloto.
