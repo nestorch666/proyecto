@@ -130,3 +130,72 @@ export type OrderItem = z.infer<typeof OrderItemSchema>;
 export type Order = z.infer<typeof OrderSchema>;
 export type Payment = z.infer<typeof PaymentSchema>;
 export type StoreSettings = z.infer<typeof StoreSettingsSchema>;
+
+// ------------------------------------------------------------------
+// Catálogo público (Etapa 3). Esquemas independientes de Order/OrderItem:
+// su integración con pedidos y base de datos llega en 9.2.
+// ------------------------------------------------------------------
+
+/** Presentaciones de venta: unidad, tercio (3), media docena (6) y docena (12). */
+export const CATALOG_PACKS = ["unit", "third", "half_dozen", "dozen"] as const;
+
+/** Límites de una solicitud pública (también los aplica la BD en 9.5). */
+export const CATALOG_LIMITS = {
+  maxLines: 10,
+  maxPackCount: 20,
+  maxUnits: 240,
+  nameMin: 2,
+  nameMax: 60,
+} as const;
+
+export const CatalogPackSchema = z.enum(CATALOG_PACKS);
+
+/** Variante vista por el público: solo disponible / agotado, nunca el stock. */
+export const PublicVariantSchema = z.object({
+  id,
+  size: z.string().min(1),
+  color: z.string().min(1),
+  available: z.boolean(),
+});
+
+/** Prenda vista por el público: precio de venta; sin mayorista ni stock. */
+export const PublicProductSchema = z.object({
+  id,
+  name: z.string().min(1),
+  category: z.string().min(1),
+  photoUrl: z.string().optional(),
+  price: cents,
+  variants: z.array(PublicVariantSchema),
+});
+
+export const CatalogRequestItemSchema = z.object({
+  variantId: id,
+  pack: CatalogPackSchema,
+  packCount: z
+    .number()
+    .int("Debe ser un número entero")
+    .min(1, "Mínimo 1")
+    .max(CATALOG_LIMITS.maxPackCount, `Máximo ${CATALOG_LIMITS.maxPackCount}`),
+});
+
+export const CatalogRequestSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(CATALOG_LIMITS.nameMin, "Escribe tu nombre")
+    .max(CATALOG_LIMITS.nameMax, `Máximo ${CATALOG_LIMITS.nameMax} letras`),
+  /** E.164 (se normaliza antes con `normalizePhone`). */
+  phone: z.string().regex(/^\+\d{8,15}$/, "Revisa tu número de teléfono"),
+  items: z
+    .array(CatalogRequestItemSchema)
+    .min(1, "Elige al menos una prenda")
+    .max(CATALOG_LIMITS.maxLines, `Máximo ${CATALOG_LIMITS.maxLines} prendas`),
+  /** Campo trampa: las personas lo dejan vacío; los bots lo llenan. */
+  website: z.string().default(""),
+});
+
+export type CatalogPack = z.infer<typeof CatalogPackSchema>;
+export type PublicVariant = z.infer<typeof PublicVariantSchema>;
+export type PublicProduct = z.infer<typeof PublicProductSchema>;
+export type CatalogRequestItem = z.infer<typeof CatalogRequestItemSchema>;
+export type CatalogRequest = z.infer<typeof CatalogRequestSchema>;

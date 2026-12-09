@@ -273,15 +273,17 @@ Decisiones acordadas:
 
 ### Fase 9 · Catálogo público
 
-- [ ] **9.1 Dominio y reglas**
-  - Objetivo: esquemas zod `PublicProduct`, `CatalogRequest`, `CatalogRequestItem` (variantId, `pack`: `unit` | `third` | `half_dozen` | `dozen`, `packCount`); `packUnits(pack)` y unidades = `packCount × packUnits`; canal `catalogo` y etiquetas ("Unidad", "Tercio", "Media docena", "Docena", "Catálogo") en `labels.ts`; validación pura (nombre, teléfono E.164, 1–10 líneas, ≤ 240 unidades, `packCount` 1–20); reglas del `slug` de la tienda; texto de cantidad legible ("2 docenas (24 u.)").
-  - Archivos: `src/domain/schemas.ts`, `src/domain/labels.ts`, `src/features/publicCatalog/logic.ts` + test.
+- [x] **9.1 Dominio y reglas**
+  - Objetivo: esquemas zod **nuevos** `PublicProduct`, `CatalogRequest`, `CatalogRequestItem` (variantId, `pack`: `unit` | `third` | `half_dozen` | `dozen`, `packCount`); `packUnits(pack)` y unidades = `packCount × packUnits`; etiquetas ("Unidad", "Tercio", "Media docena", "Docena") en `labels.ts`; "Mi selección" (misma talla/color/presentación suma, tope 20); validación pura (nombre, teléfono E.164, 1–10 líneas, ≤ 240 unidades, `packCount` 1–20); reglas del `slug` de la tienda; texto de cantidad legible ("2 docenas (24 u.)").
+  - Archivos: `src/domain/schemas.ts` (solo esquemas nuevos; **no** se tocan `Order`, `OrderItem`, `StoreSettings` ni los canales, porque `data/supabase/schema.test.ts` exige que dominio y SQL coincidan: eso va en 9.2 junto con su migración), `src/domain/labels.ts`, `src/features/publicCatalog/logic.ts` + test.
   - Listo: tests de unidades por presentación, límites, teléfono, slug y textos en singular/plural.
+  - Hecho: esquemas `PublicProduct`/`PublicVariant` (sin stock ni mayorista), `CatalogRequest`/`CatalogRequestItem`, `CATALOG_PACKS` y `CATALOG_LIMITS` en `schemas.ts`; `CATALOG_PACK_LABELS` y `CATALOG_PRICE_NOTE` en `labels.ts`; `features/publicCatalog/logic.ts` (`packUnits`, `itemUnits`, `totalUnits`, `describeQuantity`, `addToSelection`, `setLineCount`, `validateCatalogRequest` con teléfono E.164 y campo trampa, `slugify`, `validateSlug`, `RESERVED_SLUGS`). 32 tests nuevos (`npm test` = 333), validados con mutantes (docena = 10 y tope de 240 con holgura → fallan).
+  - Decisiones: el campo trampa se llama `website` y, si viene lleno, la validación responde `bot: true` sin mensajes de error (se descarta en silencio). `setLineCount` acota por línea (20) y por total (240 u.) pero deja al menos 1. `RESERVED_SLUGS` incluye las rutas actuales de la app; si se agrega una ruta de primer nivel, añadirla ahí.
 
 - [ ] **9.2 Contrato de datos y mock**
-  - Objetivo: `PublicCatalogRepo` (`getCatalog(slug)`, `submitRequest(slug, input)`); en el mock la solicitud crea un `inquiry` con contacto, marca "nuevo" y la presentación por ítem (el `qty` del ítem = unidades); `OrderItem` gana `pack?`/`packCount?` opcionales. Ajustes: `catalogEnabled` y `slug`.
-  - Archivos: `src/data/repositories.ts`, `src/data/mock/*`, `src/domain/schemas.ts`.
-  - Listo: test del mock: la solicitud aparece en Preguntó con presentación y unidades; teléfono existente se vincula sin cambiar sus datos; catálogo desactivado → no encontrado.
+  - Objetivo: `PublicCatalogRepo` (`getCatalog(slug)`, `submitRequest(slug, input)`); en el mock la solicitud crea un `inquiry` con contacto, marca "nuevo" y la presentación por ítem (el `qty` del ítem = unidades); `OrderItem` gana `pack?`/`packCount?` opcionales; `Order` gana canal `catalogo`, `contactName?`, `contactPhone?`, `seenAt?`; ajustes: `catalogEnabled` y `slug`. **Migración `0008_catalog_columns.sql`** con solo esas columnas, el valor `catalogo` del enum y `stores.slug`, para que `schema.test.ts` siga en verde.
+  - Archivos: `src/data/repositories.ts`, `src/data/mock/*`, `src/domain/schemas.ts`, `src/domain/labels.ts` (etiqueta "Catálogo"), `supabase/migrations/0008_catalog_columns.sql`, `src/data/supabase/types.ts`.
+  - Listo: `npm test` (incluido `schema.test.ts`) en verde; test del mock: la solicitud aparece en Preguntó con presentación y unidades; teléfono existente se vincula sin cambiar sus datos; catálogo desactivado → no encontrado.
 
 - [ ] **9.3 Pantalla pública**
   - Objetivo: `/c/:slug` sin sesión ni barra inferior (chunk aparte, liviano): grilla con foto, nombre y precio, búsqueda y filtro de talla; hoja de prenda con talla/color (Disponible/Agotado), **chips de presentación** (Unidad por defecto) + Stepper de cuántas, mostrando "= N prendas" y "C$ precio c/u"; "Mi selección" editable; formulario nombre + teléfono; confirmación con "Avisar por WhatsApp".
@@ -294,9 +296,9 @@ Decisiones acordadas:
   - Archivos: `features/orders/*`, `features/dashboard/*`, `features/settings/*`, `features/quote/logic.ts` + test.
   - Listo: una solicitud se convierte en cotización con prendas y cantidades precargadas y deja de contar como nueva.
 
-- [ ] **9.5 Supabase: migración 0008**
-  - Objetivo: `stores.slug` único, `settings.catalog_enabled`, valor `catalogo` en `order_channel`, `orders.contact_name/contact_phone/seen_at`, `order_items.pack/pack_count`; RPC `public_catalog(slug)` y `submit_catalog_request(...)` (`security definer`, `search_path=''`, `grant execute` a `anon`) con validación, límites y vinculación por teléfono.
-  - Archivos: `supabase/migrations/0008_public_catalog.sql`, `supabase/tests/public_catalog.test.sql`, `src/data/supabase/types.ts`.
+- [ ] **9.5 Supabase: funciones públicas y límites (migración 0009)**
+  - Objetivo: (las columnas ya vienen de 9.2 / 0008) RPC `public_catalog(slug)` y `submit_catalog_request(...)` (`security definer`, `search_path=''`, `grant execute` a `anon`) con validación, límites y vinculación por teléfono.
+  - Archivos: `supabase/migrations/0009_public_catalog.sql`, `supabase/tests/public_catalog.test.sql`, `src/data/supabase/types.ts`.
   - Listo: pgTAP: anónimo sigue sin leer tablas y solo esas 2 funciones responden; devuelve solo campos públicos; límites, tienda desactivada y tienda ajena; `db:test` en verde.
 
 - [ ] **9.6 Repo Supabase y pruebas**
@@ -304,7 +306,7 @@ Decisiones acordadas:
   - Listo: flujo completo contra Supabase local; `test:smoke` y `test:e2e` en verde.
 
 - [ ] **9.7 Producción** (la hace una persona)
-  - Objetivo: aplicar `0008` en la nube, actualizar `docs/operacion.md`, compartir el link con la tienda piloto y medir spam real.
+  - Objetivo: aplicar `0008` y `0009` en la nube, actualizar `docs/operacion.md`, compartir el link con la tienda piloto y medir spam real.
   - Listo: link público funcionando con la tienda piloto.
 
 ---
