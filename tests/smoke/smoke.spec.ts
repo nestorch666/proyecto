@@ -28,6 +28,19 @@ test.describe("la app publicada", () => {
     expect(errors).toEqual([]);
   });
 
+  test("el link público no pide sesión (un link inexistente muestra aviso, no el acceso)", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto("/c/no-existe-9-6");
+    await expect(page).toHaveURL(/\/c\/no-existe-9-6$/);
+    await expect(
+      page.getByRole("heading", { name: "Catálogo no disponible" }),
+    ).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test("manifest y service worker se sirven", async ({ request }) => {
     const manifest = await request.get("/manifest.webmanifest");
     expect(manifest.ok()).toBe(true);
@@ -113,6 +126,37 @@ test.describe("Supabase", () => {
     });
     expect(insert.ok()).toBe(false);
   });
+
+  // 9.6 · Exactamente dos funciones están abiertas al público (0009_public_catalog.sql).
+  test("sin sesión SOLO se pueden ejecutar las dos funciones del catálogo público", async ({
+    request,
+  }) => {
+    const call = (fn: string, data: Record<string, unknown>) =>
+      request.post(`${supabaseUrl}/rest/v1/rpc/${fn}`, { headers, data });
+
+    // Abiertas: responden (aquí con un link que no existe: no leen ni escriben nada).
+    for (const [fn, data] of [
+      ["public_catalog", { p_slug: "no-existe-9-6" }],
+      ["submit_catalog_request", { p_slug: "no-existe-9-6", p_request: {} }],
+    ] as const) {
+      const res = await call(fn, data);
+      expect(res.status(), fn).toBe(400);
+      expect((await res.json()).message, fn).toBe("not_found");
+    }
+
+    // Cerradas: el resto de las funciones sigue exigiendo sesión.
+    const zero = "00000000-0000-0000-0000-000000000000";
+    for (const [fn, data] of [
+      ["dashboard_metrics", { p_store_id: zero }],
+      ["mark_order_seen", { p_order_id: zero }],
+      ["set_order_customer", { p_order_id: zero, p_customer_id: zero }],
+      ["create_order", { p_store_id: zero, p_input: {} }],
+      ["transition_order", { p_order_id: zero, p_to: "reserved" }],
+    ] as const) {
+      const res = await call(fn, data);
+      expect([401, 403], fn).toContain(res.status());
+    }
+  });
 });
 
 async function otp(email: string): Promise<string> {
@@ -196,6 +240,61 @@ test.describe("flujo completo (Supabase local)", () => {
     await page.goto("/");
     await expect(page.getByText("C$100.00").first()).toBeVisible(); // en apartados
     await expect(page.getByText("C$60.00").first()).toBeVisible(); // por cobrar
+    expect(errors).toEqual([]);
+  });
+
+  test("catálogo público: activar el link, pedir como clienta y recibir la solicitud", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await signUp(page);
+
+    await page.goto("/catalogo/nuevo");
+    await page.getByLabel("Nombre").fill("Blusa Link");
+    await page.getByLabel("Categoría").fill("Ropa");
+    await page.getByLabel("Precio minorista").fill("100");
+    await page.getByRole("button", { name: "M", exact: true }).click();
+    await page.getByRole("button", { name: "Negro", exact: true }).click();
+    await page.getByRole("button", { name: "Crear prenda" }).click();
+    await expect(page.getByText("Prenda creada")).toBeVisible();
+
+    // La tienda activa el catálogo con su link.
+    await page.goto("/ajustes");
+    await page.getByLabel("Mostrar mi catálogo a clientes con un link").check();
+    await page.getByLabel("Link de tu catálogo").fill("tienda-humo");
+    await page.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(page.getByText("Ajustes guardados")).toBeVisible();
+
+    // La clienta abre el link y envía su solicitud (2 unidades).
+    await page.goto("/c/tienda-humo");
+    await expect(page.getByText("Blusa Link")).toBeVisible();
+    await page.locator("ul li button:not([disabled])").first().click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("button", { name: "Aumentar" }).click();
+    await sheet.getByRole("button", { name: "Agregar a mi selección" }).click();
+    await page.getByRole("button", { name: /Ver mi selección/ }).click();
+    await page.getByLabel("Tu nombre").fill("Clienta Link");
+    await page.getByLabel("Tu teléfono (WhatsApp)").fill("8899-0011");
+    await page.getByRole("button", { name: "Enviar solicitud" }).click();
+    await expect(
+      page.getByText("¡Listo, recibimos tu solicitud!"),
+    ).toBeVisible();
+
+    // La tienda la recibe: aviso en Pedidos, detalle con contacto y marcada como vista.
+    await page.goto("/pedidos?estado=pregunto");
+    const card = page.locator('a[href^="/pedidos/"]', {
+      hasText: "Clienta Link",
+    });
+    await expect(card.getByText("Nuevo", { exact: true })).toBeVisible();
+    await card.click();
+    await expect(page.getByRole("heading", { name: "Contacto" })).toBeVisible();
+    await expect(page.getByText("+50588990011")).toBeVisible();
+    await page.goto("/pedidos?estado=pregunto");
+    await expect(
+      page.locator('a[href^="/pedidos/"]', { hasText: "Clienta Link" }),
+    ).toBeVisible();
+    await expect(page.getByText("Nuevo", { exact: true })).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 });
