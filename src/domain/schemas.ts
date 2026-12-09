@@ -26,6 +26,7 @@ export const ORDER_CHANNELS = [
   "instagram",
   "facebook",
   "tienda",
+  "catalogo",
 ] as const;
 export const PAYMENT_METHODS = [
   "efectivo",
@@ -33,6 +34,18 @@ export const PAYMENT_METHODS = [
   "pago_movil",
   "otro",
 ] as const;
+
+/** Presentaciones de venta del catálogo público: unidad, tercio, media docena y docena. */
+export const CATALOG_PACKS = ["unit", "third", "half_dozen", "dozen"] as const;
+export const CatalogPackSchema = z.enum(CATALOG_PACKS);
+export type CatalogPack = z.infer<typeof CatalogPackSchema>;
+/** Prendas que trae cada presentación. */
+export const CATALOG_PACK_UNITS: Record<CatalogPack, number> = {
+  unit: 1,
+  third: 3,
+  half_dozen: 6,
+  dozen: 12,
+};
 
 export const OrderStatusSchema = z.enum(ORDER_STATUSES);
 export const OrderChannelSchema = z.enum(ORDER_CHANNELS);
@@ -81,6 +94,12 @@ export const OrderItemSchema = z.object({
     unitPrice: cents,
   }),
   qty: z.number().int().min(1, "Mínimo 1"),
+  /**
+   * Solo pedidos del catálogo público: presentación elegida y cuántas
+   * (`qty` = `packCount` × unidades de la presentación).
+   */
+  pack: CatalogPackSchema.optional(),
+  packCount: z.number().int().min(1).optional(),
 });
 
 export const OrderSchema = z.object({
@@ -96,6 +115,11 @@ export const OrderSchema = z.object({
   total: cents,
   paidAmount: cents,
   dueDate: isoDate.optional(),
+  /** Solicitudes del catálogo público: quién la envió (E.164), aunque ya sea cliente. */
+  contactName: z.string().optional(),
+  contactPhone: z.string().optional(),
+  /** Solicitudes del catálogo: cuándo la vio alguien de la tienda (vacío = nueva). */
+  seenAt: isoDate.optional(),
   createdAt: isoDate,
   updatedAt: isoDate,
   statusChangedAt: isoDate,
@@ -118,6 +142,23 @@ export const StoreSettingsSchema = z.object({
   reservationDays: z.number().int().min(1),
   /** Datos de pago (banco, cuenta, titular); alimentan el marcador {pago}. */
   paymentInfo: z.string().default(""),
+  /** Catálogo público (Etapa 3): apagado por defecto. */
+  catalogEnabled: z.boolean().default(false),
+  /** Link del catálogo: `/c/<slug>`. Vacío = sin definir. */
+  slug: z
+    .string()
+    .min(3, "Mínimo 3 caracteres")
+    .max(40, "Máximo 40 caracteres")
+    .regex(
+      /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+      "Usa solo letras minúsculas, números y guiones",
+    )
+    .optional(),
+  /** WhatsApp de la tienda (E.164) para "Avisar por WhatsApp" desde el catálogo. */
+  whatsappPhone: z
+    .string()
+    .regex(/^\+\d{8,15}$/, "Revisa el número de WhatsApp")
+    .optional(),
 });
 
 export type OrderStatus = z.infer<typeof OrderStatusSchema>;
@@ -136,9 +177,6 @@ export type StoreSettings = z.infer<typeof StoreSettingsSchema>;
 // su integración con pedidos y base de datos llega en 9.2.
 // ------------------------------------------------------------------
 
-/** Presentaciones de venta: unidad, tercio (3), media docena (6) y docena (12). */
-export const CATALOG_PACKS = ["unit", "third", "half_dozen", "dozen"] as const;
-
 /** Límites de una solicitud pública (también los aplica la BD en 9.5). */
 export const CATALOG_LIMITS = {
   maxLines: 10,
@@ -147,8 +185,6 @@ export const CATALOG_LIMITS = {
   nameMin: 2,
   nameMax: 60,
 } as const;
-
-export const CatalogPackSchema = z.enum(CATALOG_PACKS);
 
 /** Variante vista por el público: solo disponible / agotado, nunca el stock. */
 export const PublicVariantSchema = z.object({
@@ -178,24 +214,56 @@ export const CatalogRequestItemSchema = z.object({
     .max(CATALOG_LIMITS.maxPackCount, `Máximo ${CATALOG_LIMITS.maxPackCount}`),
 });
 
-export const CatalogRequestSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(CATALOG_LIMITS.nameMin, "Escribe tu nombre")
-    .max(CATALOG_LIMITS.nameMax, `Máximo ${CATALOG_LIMITS.nameMax} letras`),
-  /** E.164 (se normaliza antes con `normalizePhone`). */
-  phone: z.string().regex(/^\+\d{8,15}$/, "Revisa tu número de teléfono"),
-  items: z
-    .array(CatalogRequestItemSchema)
-    .min(1, "Elige al menos una prenda")
-    .max(CATALOG_LIMITS.maxLines, `Máximo ${CATALOG_LIMITS.maxLines} prendas`),
-  /** Campo trampa: las personas lo dejan vacío; los bots lo llenan. */
-  website: z.string().default(""),
+export const CatalogRequestSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(CATALOG_LIMITS.nameMin, "Escribe tu nombre")
+      .max(CATALOG_LIMITS.nameMax, `Máximo ${CATALOG_LIMITS.nameMax} letras`),
+    /** E.164 (se normaliza antes con `normalizePhone`). */
+    phone: z.string().regex(/^\+\d{8,15}$/, "Revisa tu número de teléfono"),
+    items: z
+      .array(CatalogRequestItemSchema)
+      .min(1, "Elige al menos una prenda")
+      .max(
+        CATALOG_LIMITS.maxLines,
+        `Máximo ${CATALOG_LIMITS.maxLines} prendas`,
+      ),
+    /** Campo trampa: las personas lo dejan vacío; los bots lo llenan. */
+    website: z.string().default(""),
+  })
+  .superRefine((req, ctx) => {
+    const units = req.items.reduce(
+      (sum, it) => sum + it.packCount * CATALOG_PACK_UNITS[it.pack],
+      0,
+    );
+    if (units > CATALOG_LIMITS.maxUnits) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["items"],
+        message: `Máximo ${CATALOG_LIMITS.maxUnits} prendas por solicitud`,
+      });
+    }
+  });
+
+/** Lo que ve el público al abrir el link: la tienda y sus prendas activas. */
+export const PublicCatalogSchema = z.object({
+  storeName: z.string().min(1),
+  currency: z.string().length(3),
+  locale: z.string().min(2),
+  whatsappPhone: z.string().optional(),
+  products: z.array(PublicProductSchema),
 });
 
-export type CatalogPack = z.infer<typeof CatalogPackSchema>;
+/** Confirmación al enviar una solicitud: solo el número de pedido. */
+export const CatalogReceiptSchema = z.object({
+  orderNumber: z.string().regex(/^#\d{4,}$/),
+});
+
 export type PublicVariant = z.infer<typeof PublicVariantSchema>;
 export type PublicProduct = z.infer<typeof PublicProductSchema>;
 export type CatalogRequestItem = z.infer<typeof CatalogRequestItemSchema>;
 export type CatalogRequest = z.infer<typeof CatalogRequestSchema>;
+export type PublicCatalog = z.infer<typeof PublicCatalogSchema>;
+export type CatalogReceipt = z.infer<typeof CatalogReceiptSchema>;

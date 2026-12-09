@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  CATALOG_PACKS,
+  type CatalogPack,
   CustomerSchema,
   ORDER_CHANNELS,
   ORDER_STATUSES,
@@ -58,9 +60,27 @@ function tableBody(name: string): string {
   return sql.slice(start, end);
 }
 
+/** Columnas agregadas después con `alter table public.<name> ... add column <col>`. */
+function addedColumnsOf(name: string): string[] {
+  const cols: string[] = [];
+  const stmt = new RegExp(`alter table public\\.${name}\\b([^;]*);`, "g");
+  for (const m of sql.replace(/--.*$/gm, "").matchAll(stmt)) {
+    for (const c of (m[1] ?? "").matchAll(
+      /add column (?:if not exists )?(\w+)/g,
+    )) {
+      cols.push(c[1] as string);
+    }
+  }
+  return cols;
+}
+
 function columnsOf(name: string): string[] {
   const skip =
     /^(primary|unique|foreign|constraint|check|create|references|on)\b/i;
+  return [...createdColumnsOf(name, skip), ...addedColumnsOf(name)];
+}
+
+function createdColumnsOf(name: string, skip: RegExp): string[] {
   return tableBody(name)
     .split("\n")
     .slice(1)
@@ -75,7 +95,16 @@ function enumValues(name: string): string[] {
     new RegExp(`create type public\\.${name} as enum \\(([^)]*)\\)`),
   );
   if (!m?.[1]) throw new Error(`Falta el enum ${name}`);
-  return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1] as string);
+  const values = [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1] as string);
+  // Valores agregados después con `alter type public.<name> add value '<v>'`.
+  const added = sql.matchAll(
+    new RegExp(
+      `alter type public\\.${name} add value (?:if not exists )?'([^']+)'`,
+      "g",
+    ),
+  );
+  for (const a of added) values.push(a[1] as string);
+  return values;
 }
 
 // Comprobación en tiempo de compilación: los enums generados == las uniones de zod.
@@ -84,14 +113,16 @@ const enumsMatchDomain: [
   Equal<Enums<"order_status">, OrderStatus>,
   Equal<Enums<"order_channel">, OrderChannel>,
   Equal<Enums<"payment_method">, PaymentMethod>,
-] = [true, true, true];
+  Equal<Enums<"catalog_pack">, CatalogPack>,
+] = [true, true, true, true];
 
 describe("8.1 · migración 0001_init", () => {
   it("los enums repiten los del dominio (mismo orden)", () => {
     expect(enumValues("order_status")).toEqual([...ORDER_STATUSES]);
     expect(enumValues("order_channel")).toEqual([...ORDER_CHANNELS]);
+    expect(enumValues("catalog_pack")).toEqual([...CATALOG_PACKS]);
     expect(enumValues("payment_method")).toEqual([...PAYMENT_METHODS]);
-    expect(enumsMatchDomain).toEqual([true, true, true]);
+    expect(enumsMatchDomain).toEqual([true, true, true, true]);
   });
 
   it("crea las 9 tablas previstas", () => {
@@ -179,6 +210,8 @@ describe("8.1 · alineación con los esquemas zod", () => {
         "color",
         "unitPrice",
         "qty",
+        "pack",
+        "packCount",
       ]),
     );
   });

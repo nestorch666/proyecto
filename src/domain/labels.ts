@@ -1,8 +1,9 @@
-import type {
-  CatalogPack,
-  OrderChannel,
-  OrderStatus,
-  PaymentMethod,
+import {
+  CATALOG_PACK_UNITS,
+  type CatalogPack,
+  type OrderChannel,
+  type OrderStatus,
+  type PaymentMethod,
 } from "./schemas";
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
@@ -18,6 +19,7 @@ export const ORDER_CHANNEL_LABELS: Record<OrderChannel, string> = {
   instagram: "Instagram",
   facebook: "Facebook",
   tienda: "Tienda",
+  catalogo: "Catálogo",
 };
 
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
@@ -32,10 +34,26 @@ export const CATALOG_PACK_LABELS: Record<
   CatalogPack,
   { singular: string; plural: string; units: number }
 > = {
-  unit: { singular: "unidad", plural: "unidades", units: 1 },
-  third: { singular: "tercio", plural: "tercios", units: 3 },
-  half_dozen: { singular: "media docena", plural: "medias docenas", units: 6 },
-  dozen: { singular: "docena", plural: "docenas", units: 12 },
+  unit: {
+    singular: "unidad",
+    plural: "unidades",
+    units: CATALOG_PACK_UNITS.unit,
+  },
+  third: {
+    singular: "tercio",
+    plural: "tercios",
+    units: CATALOG_PACK_UNITS.third,
+  },
+  half_dozen: {
+    singular: "media docena",
+    plural: "medias docenas",
+    units: CATALOG_PACK_UNITS.half_dozen,
+  },
+  dozen: {
+    singular: "docena",
+    plural: "docenas",
+    units: CATALOG_PACK_UNITS.dozen,
+  },
 };
 
 /** Nota junto al precio del catálogo público (el mayorista se aplica al cotizar). */

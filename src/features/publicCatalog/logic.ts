@@ -1,6 +1,7 @@
 import { CATALOG_PACK_LABELS } from "../../domain/labels";
 import {
   CATALOG_LIMITS,
+  CATALOG_PACK_UNITS,
   type CatalogPack,
   type CatalogRequest,
   type CatalogRequestItem,
@@ -10,7 +11,7 @@ import { normalizePhone } from "../../lib/phone";
 
 /** Unidades (prendas) que trae una presentación. */
 export function packUnits(pack: CatalogPack): number {
-  return CATALOG_PACK_LABELS[pack].units;
+  return CATALOG_PACK_UNITS[pack];
 }
 
 /** Prendas de una línea: cuántas presentaciones × unidades de cada una. */
@@ -131,15 +132,7 @@ export function validateCatalogRequest(form: RequestForm): RequestValidation {
       errors[key] ??= issue.message;
     }
   }
-  if (
-    parsed.success &&
-    totalUnits(parsed.data.items) > CATALOG_LIMITS.maxUnits
-  ) {
-    errors.items = `Máximo ${CATALOG_LIMITS.maxUnits} prendas por solicitud`;
-  }
-  if (!parsed.success || errors.items) {
-    return { ok: false, bot: false, errors };
-  }
+  if (!parsed.success) return { ok: false, bot: false, errors };
   return { ok: true, data: parsed.data };
 }
 

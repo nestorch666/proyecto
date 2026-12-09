@@ -22,6 +22,17 @@ function getMock(): MemoryRepos {
   return mock;
 }
 
+const unavailablePublicCatalog: Repositories["publicCatalog"] = {
+  getCatalog: () =>
+    Promise.reject(
+      new Error("El catálogo público con Supabase aún no está conectado (9.6)"),
+    ),
+  submitRequest: () =>
+    Promise.reject(
+      new Error("El catálogo público con Supabase aún no está conectado (9.6)"),
+    ),
+};
+
 let supabaseRepos: Repositories | undefined;
 
 function getSupabaseRepos(): Repositories {
@@ -31,6 +42,8 @@ function getSupabaseRepos(): Repositories {
     customers: createSupabaseCustomersRepo(),
     orders: createSupabaseOrdersRepo(),
     metrics: createSupabaseMetricsRepo(),
+    // Llega con la tarea 9.6 (funciones públicas de la base).
+    publicCatalog: unavailablePublicCatalog,
   };
   return supabaseRepos;
 }

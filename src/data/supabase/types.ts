@@ -85,6 +85,8 @@ export type Database = {
           created_at: string;
           id: string;
           order_id: string;
+          pack: Database["public"]["Enums"]["catalog_pack"] | null;
+          pack_count: number | null;
           position: number;
           product_name: string;
           qty: number;
@@ -99,6 +101,8 @@ export type Database = {
           created_at?: string;
           id?: string;
           order_id: string;
+          pack?: Database["public"]["Enums"]["catalog_pack"] | null;
+          pack_count?: number | null;
           position?: number;
           product_name: string;
           qty: number;
@@ -112,6 +116,8 @@ export type Database = {
           created_at?: string;
           id?: string;
           order_id?: string;
+          pack?: Database["public"]["Enums"]["catalog_pack"] | null;
+          pack_count?: number | null;
           position?: number;
           product_name?: string;
           qty?: number;
@@ -140,6 +146,8 @@ export type Database = {
       orders: {
         Row: {
           channel: Database["public"]["Enums"]["order_channel"];
+          contact_name: string | null;
+          contact_phone: string | null;
           created_at: string;
           customer_id: string | null;
           delivery_fee: number;
@@ -148,6 +156,7 @@ export type Database = {
           id: string;
           number: number;
           paid_amount: number;
+          seen_at: string | null;
           status: Database["public"]["Enums"]["order_status"];
           status_changed_at: string;
           store_id: string;
@@ -157,6 +166,8 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           channel?: Database["public"]["Enums"]["order_channel"];
+          contact_name?: string | null;
+          contact_phone?: string | null;
           created_at?: string;
           customer_id?: string | null;
           delivery_fee?: number;
@@ -165,6 +176,7 @@ export type Database = {
           id?: string;
           number: number;
           paid_amount?: number;
+          seen_at?: string | null;
           status?: Database["public"]["Enums"]["order_status"];
           status_changed_at?: string;
           store_id: string;
@@ -173,6 +185,8 @@ export type Database = {
         };
         Update: {
           channel?: Database["public"]["Enums"]["order_channel"];
+          contact_name?: string | null;
+          contact_phone?: string | null;
           created_at?: string;
           customer_id?: string | null;
           delivery_fee?: number;
@@ -181,6 +195,7 @@ export type Database = {
           id?: string;
           number?: number;
           paid_amount?: number;
+          seen_at?: string | null;
           status?: Database["public"]["Enums"]["order_status"];
           status_changed_at?: string;
           store_id?: string;
@@ -290,40 +305,49 @@ export type Database = {
       };
       settings: {
         Row: {
+          catalog_enabled: boolean;
           created_at: string;
           currency: string;
           default_delivery_fee: number;
           locale: string;
           payment_info: string;
           reservation_days: number;
+          slug: string | null;
           store_id: string;
           store_name: string;
           updated_at: string;
+          whatsapp_phone: string | null;
           whatsapp_template: string;
         };
         ComputedFields: never;
         Insert: {
+          catalog_enabled?: boolean;
           created_at?: string;
           currency?: string;
           default_delivery_fee?: number;
           locale?: string;
           payment_info?: string;
           reservation_days?: number;
+          slug?: string | null;
           store_id: string;
           store_name: string;
           updated_at?: string;
+          whatsapp_phone?: string | null;
           whatsapp_template?: string;
         };
         Update: {
+          catalog_enabled?: boolean;
           created_at?: string;
           currency?: string;
           default_delivery_fee?: number;
           locale?: string;
           payment_info?: string;
           reservation_days?: number;
+          slug?: string | null;
           store_id?: string;
           store_name?: string;
           updated_at?: string;
+          whatsapp_phone?: string | null;
           whatsapp_template?: string;
         };
         Relationships: [
@@ -493,8 +517,14 @@ export type Database = {
       };
     };
     Enums: {
+      catalog_pack: "unit" | "third" | "half_dozen" | "dozen";
       member_role: "owner" | "seller";
-      order_channel: "whatsapp" | "instagram" | "facebook" | "tienda";
+      order_channel:
+        | "whatsapp"
+        | "instagram"
+        | "facebook"
+        | "tienda"
+        | "catalogo";
       order_status:
         | "inquiry"
         | "quoted"
@@ -635,8 +665,15 @@ export const Constants = {
   },
   public: {
     Enums: {
+      catalog_pack: ["unit", "third", "half_dozen", "dozen"],
       member_role: ["owner", "seller"],
-      order_channel: ["whatsapp", "instagram", "facebook", "tienda"],
+      order_channel: [
+        "whatsapp",
+        "instagram",
+        "facebook",
+        "tienda",
+        "catalogo",
+      ],
       order_status: ["inquiry", "quoted", "reserved", "delivered", "cancelled"],
       payment_method: ["efectivo", "transferencia", "pago_movil", "otro"],
     },
