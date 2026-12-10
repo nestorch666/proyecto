@@ -31,6 +31,7 @@ import {
   summarizeItems,
   toOrderMessageInput,
   validatePayment,
+  waitingByVariant,
 } from "./logic";
 
 const NOW = new Date("2026-12-04T15:00:00.000Z");
@@ -433,5 +434,148 @@ describe("9.4a · solicitudes del catálogo", () => {
       toOrderMessageInput(request(), { name: "Ana Pérez" }, settings)
         .customerName,
     ).toBe("Ana Pérez");
+  });
+});
+
+describe("10.2 · waitingByVariant", () => {
+  const cust = (id: string, name: string, phone: string): Customer => ({
+    id,
+    name,
+    phone,
+    tags: [],
+    createdAt: NOW.toISOString(),
+  });
+  const ana = cust("c-ana", "Ana Pérez", "+50588000001");
+  const line = (
+    variantId: string,
+    extra: Partial<Order["items"][number]> = {},
+  ): Order["items"][number] => ({
+    variantId,
+    snapshot: {
+      productName: "Camisa",
+      size: "L",
+      color: "Azul",
+      unitPrice: 1000,
+    },
+    qty: 1,
+    askedOutOfStock: true,
+    ...extra,
+  });
+  const ord = (id: string, over: Partial<Order> = {}): Order => ({
+    id,
+    number: `#${id.padStart(4, "0")}`,
+    status: "inquiry",
+    channel: "whatsapp",
+    items: [line("v1")],
+    deliveryFee: 0,
+    discount: 0,
+    total: 1000,
+    paidAmount: 0,
+    createdAt: `2026-12-0${id}T10:00:00.000Z`,
+    updatedAt: NOW.toISOString(),
+    statusChangedAt: NOW.toISOString(),
+    ...over,
+  });
+
+  it("junta por persona: dos consultas de la misma clienta cuentan una vez", () => {
+    const m = waitingByVariant(
+      [
+        ord("1", { customerId: "c-ana" }),
+        ord("2", { customerId: "c-ana", status: "quoted" }),
+      ],
+      [ana],
+    );
+    const people = m.get("v1") ?? [];
+    expect(people).toHaveLength(1);
+    expect(people[0]).toMatchObject({
+      name: "Ana Pérez",
+      phone: "+50588000001",
+      customerId: "c-ana",
+      orderIds: ["1", "2"],
+      since: "2026-12-01T10:00:00.000Z",
+    });
+  });
+
+  it("un pedido sin cliente se une al cliente que tiene ese teléfono", () => {
+    const m = waitingByVariant(
+      [
+        ord("1", { customerId: "c-ana" }),
+        ord("2", { contactName: "Ana V.", contactPhone: "+50588000001" }),
+      ],
+      [ana],
+    );
+    expect(m.get("v1")).toHaveLength(1);
+    expect(m.get("v1")?.[0]?.orderIds).toEqual(["1", "2"]);
+  });
+
+  it("sin cliente: por teléfono del contacto; sin nada, cada pedido es una persona", () => {
+    const m = waitingByVariant(
+      [
+        ord("1", { contactName: "Luz", contactPhone: "+50577000000" }),
+        ord("2", { contactName: "Luz Otra", contactPhone: "+50577000000" }),
+        ord("3"),
+        ord("4"),
+      ],
+      [],
+    );
+    const people = m.get("v1") ?? [];
+    expect(people.map((p) => p.name)).toEqual(["Luz", undefined, undefined]);
+    expect(people[0]?.orderIds).toEqual(["1", "2"]);
+    expect(people[1]?.phone).toBeUndefined();
+  });
+
+  it("la más antigua primero", () => {
+    const m = waitingByVariant(
+      [
+        ord("3", { contactPhone: "+50577000003" }),
+        ord("1", { contactPhone: "+50577000001" }),
+        ord("2", { contactPhone: "+50577000002" }),
+      ],
+      [],
+    );
+    expect(m.get("v1")?.map((p) => p.phone)).toEqual([
+      "+50577000001",
+      "+50577000002",
+      "+50577000003",
+    ]);
+  });
+
+  it("excluye líneas ya avisadas, las que no esperaban y pedidos que ya no son consulta/cotización", () => {
+    const m = waitingByVariant(
+      [
+        ord("1", {
+          items: [line("v1", { restockNotifiedAt: NOW.toISOString() })],
+        }),
+        ord("2", { items: [line("v1", { askedOutOfStock: undefined })] }),
+        ord("3", { status: "reserved" }),
+        ord("4", { status: "delivered" }),
+        ord("5", { status: "cancelled" }),
+      ],
+      [],
+    );
+    expect(m.size).toBe(0);
+  });
+
+  it("separa por variante y avisar una no quita la otra", () => {
+    const m = waitingByVariant(
+      [
+        ord("1", {
+          customerId: "c-ana",
+          items: [
+            line("v1"),
+            line("v2", { restockNotifiedAt: "2026-12-02T00:00:00.000Z" }),
+          ],
+        }),
+        ord("2", { customerId: "c-ana", items: [line("v3")] }),
+      ],
+      [ana],
+    );
+    expect([...m.keys()].sort()).toEqual(["v1", "v3"]);
+  });
+
+  it("no muta las entradas", () => {
+    const orders = [ord("2"), ord("1")];
+    waitingByVariant(orders, []);
+    expect(orders.map((o) => o.id)).toEqual(["2", "1"]);
   });
 });

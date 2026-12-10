@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildBackInStockMessage,
   buildCatalogRequestMessage,
   buildOrderMessage,
   buildPaymentReminder,
@@ -362,5 +363,26 @@ describe("10.1 · buildProductShareMessage", () => {
   it("nunca menciona el precio mayorista ni el stock exacto", () => {
     const msg = buildProductShareMessage(input);
     expect(msg).not.toMatch(/mayorista|quedan|stock/i);
+  });
+});
+
+describe("10.2 · buildBackInStockMessage", () => {
+  const input = {
+    storeName: "Casa Urbana",
+    productName: "Camisa de cuadros",
+    size: "L",
+    color: "Azul",
+  };
+  it("con nombre: saluda por el primer nombre", () => {
+    expect(
+      buildBackInStockMessage({ ...input, customerName: " Ana Pérez " }),
+    ).toBe(
+      "Hola Ana 👋 Volvió la talla L (Azul) de Camisa de cuadros en Casa Urbana 🎉 ¿Te la aparto?",
+    );
+  });
+  it("sin nombre: saludo genérico", () => {
+    expect(buildBackInStockMessage(input)).toMatch(
+      /^Hola 👋 Volvió la talla L/,
+    );
   });
 });

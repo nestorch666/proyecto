@@ -432,3 +432,70 @@ export function customerForOrder(
   }
   return undefined;
 }
+
+// ------------------------------------------------------------------
+// Lista de espera por talla agotada (10.2)
+// ------------------------------------------------------------------
+
+/** Una persona que espera que vuelva una variante (sin repetirla aunque haya preguntado varias veces). */
+export type WaitingPerson = {
+  /** Cliente (id), si no su teléfono, si no el pedido: identifica a la persona. */
+  key: string;
+  /** Cliente guardado o nombre del contacto; vacío si no se sabe. */
+  name?: string;
+  /** E.164; sin teléfono no se puede abrir el chat (solo "Ya avisé"). */
+  phone?: string;
+  customerId?: string;
+  /** Pedidos donde espera esa variante (para marcarlos al avisar). */
+  orderIds: string[];
+  /** Fecha de la consulta más antigua (ISO). */
+  since: string;
+};
+
+/**
+ * Quién espera cada variante. Cuenta una línea de consulta/cotización abierta
+ * (`inquiry`/`quoted`) que no alcanzaba al registrarla (`askedOutOfStock`) y a la que
+ * todavía no se avisó. La más antigua primero.
+ */
+export function waitingByVariant(
+  orders: readonly Order[],
+  customers: readonly Customer[],
+): Map<string, WaitingPerson[]> {
+  const byVariant = new Map<string, Map<string, WaitingPerson>>();
+  const oldestFirst = [...orders].sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt),
+  );
+  for (const order of oldestFirst) {
+    if (order.status !== "inquiry" && order.status !== "quoted") continue;
+    const waiting = order.items.filter(
+      (i) => i.askedOutOfStock && !i.restockNotifiedAt,
+    );
+    if (waiting.length === 0) continue;
+    const customer = customerForOrder(order, customers);
+    const phone = customer?.phone ?? order.contactPhone;
+    const key = customer?.id ?? order.contactPhone ?? `order:${order.id}`;
+    for (const item of waiting) {
+      const people =
+        byVariant.get(item.variantId) ?? new Map<string, WaitingPerson>();
+      const person = people.get(key) ?? {
+        key,
+        ...((customer?.name ?? order.contactName) && {
+          name: customer?.name ?? order.contactName,
+        }),
+        ...(phone && { phone }),
+        ...(customer && { customerId: customer.id }),
+        orderIds: [],
+        since: order.createdAt,
+      };
+      if (!person.orderIds.includes(order.id)) person.orderIds.push(order.id);
+      people.set(key, person);
+      byVariant.set(item.variantId, people);
+    }
+  }
+  return new Map(
+    [...byVariant].map(([variantId, people]) => [
+      variantId,
+      [...people.values()],
+    ]),
+  );
+}

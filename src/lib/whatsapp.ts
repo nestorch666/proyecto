@@ -278,3 +278,23 @@ export function buildProductShareMessage(
   }
   return wellFormed(lines.join("\n"));
 }
+
+export type BackInStockMessageInput = {
+  storeName: string;
+  /** Si no hay nombre, el saludo queda genérico. */
+  customerName?: string;
+  productName: string;
+  size: string;
+  color: string;
+};
+
+/** Aviso a quien preguntó por una talla agotada: ya volvió. */
+export function buildBackInStockMessage(
+  input: BackInStockMessageInput,
+): string {
+  const name = input.customerName?.trim();
+  const hello = name ? `Hola ${firstName(name)} 👋` : "Hola 👋";
+  return wellFormed(
+    `${hello} Volvió la talla ${input.size} (${input.color}) de ${input.productName} en ${input.storeName} 🎉 ¿Te la aparto?`,
+  );
+}

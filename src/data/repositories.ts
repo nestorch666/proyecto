@@ -109,6 +109,12 @@ export interface OrdersRepo {
    * presentación, contacto y estado. `NotFoundError` si el pedido o el cliente no existen.
    */
   setCustomer(orderId: string, customerId: string): Promise<Order>;
+  /**
+   * "Ya avisé": marca como avisadas (`restockNotifiedAt` = ahora) las líneas de esa variante
+   * en el pedido. Idempotente: no cambia la fecha de una línea ya avisada. No toca estado,
+   * stock ni cantidades. `NotFoundError` si el pedido no existe o no tiene esa variante.
+   */
+  markRestockNotified(orderId: string, variantId: string): Promise<Order>;
   listPayments(orderId: string): Promise<Payment[]>;
   addPayment(orderId: string, input: PaymentInput): Promise<Order>;
 }
