@@ -270,3 +270,59 @@ tenga.
 `https://*.supabase.co` (ya permitido en `img-src`) y WhatsApp se abre como navegación, no como
 recurso de la página.
 
+## 11. Herramientas de venta y seguimiento (Fase 10)
+
+La Fase 10 **no tiene SQL**: no hay migraciones nuevas ni cambios en la nube. Desplegarla es hacer
+el merge a `main` y esperar el despliegue de Vercel. Todo se calcula con pedidos, clientes y
+variantes que ya existen, y todo termina en un mensaje de WhatsApp **que la persona revisa y envía**:
+la app no manda nada sola.
+
+**Compartir una prenda (10.1).** En el detalle de la prenda, el botón *Compartir prenda* abre la
+hoja de compartir del celular con la foto y un mensaje (nombre, precio de venta, tallas y colores con
+stock; nunca el precio mayorista). Con una clienta elegida en el cotizador, el mensaje lleva su
+nombre. WhatsApp **no recibe fotos por el enlace `wa.me`**, así que si el navegador no puede
+compartir archivos se comparte solo el texto y la app lo avisa.
+
+**Lista de espera (10.2).** Una consulta o cotización abierta *espera* una talla mientras su
+cantidad sea mayor que el stock. En el detalle de la prenda, la sección *Esperando reposición* dice
+cuántas personas esperan cada talla y color. Al subir el stock desde la celda, si a alguien que
+esperaba ya le alcanza, se abre la hoja *Volvió la 30 Negro* con un renglón por persona: *Avisar por
+WhatsApp* (mensaje listo) y *Ya avisé*. **"Ya avisé" no se guarda**: solo oculta a la persona mientras
+la hoja está abierta, y si cierras la hoja sin avisar, esas personas ya no aparecen (ya hay stock).
+Una persona que preguntó varias veces cuenta una vez; sin teléfono solo está *Ya avisé*.
+
+**Seguimiento (10.3).** *Inicio → Seguimiento → Ver todas* (`/seguimiento`):
+- *Sin cerrar*: su movimiento más reciente en una consulta o cotización tiene **3 días o más** y no
+  apartó ni compró después.
+- *Inactivas*: su última compra entregada fue hace **60 días o más** y no tiene nada abierto.
+
+Los números son las constantes `STALE_QUOTE_DAYS` e `INACTIVE_DAYS` de
+`src/features/customers/logic.ts`. No recuerda a quién ya escribiste: sigue en la lista hasta que
+compre o haya otro movimiento.
+
+**Liberar apartados vencidos (10.4).** *Pedidos → Apartado → Liberar vencidos (N)* (y en *Apartados
+por vencer* de Inicio). La hoja lista los apartados con fecha límite pasada y cuánto stock vuelve; al
+confirmar los cancela uno por uno (el stock vuelve por la regla normal) y, si alguno falla, sigue con
+los demás y avisa (*Liberados 4, 1 falló*). Los apartados **con abono** vienen sin marcar y piden una
+segunda confirmación: la app **no mueve el dinero cobrado**, hay que devolverlo o acordarlo con la
+clienta.
+
+**Si no llega el mensaje de WhatsApp**
+- El teléfono del cliente debe estar con código de país (se guarda en formato `+505…`); si el chat
+  abre vacío o en otro número, corrige el teléfono en la ficha del cliente.
+- Si no pasa nada al tocar el botón, el navegador pudo bloquear la ventana nueva: permite ventanas
+  emergentes para el sitio, o prueba desde Chrome/Safari y no desde un navegador integrado de otra app.
+- Sin WhatsApp instalado, `wa.me` abre WhatsApp Web: hay que iniciar sesión ahí.
+- Si compartir una prenda sale sin foto: es lo esperado cuando el navegador no comparte archivos
+  (algunos de escritorio); en el celular debería salir con foto. Si tampoco sale ahí, revisa que la
+  prenda tenga foto y que cargue (la foto debe poder descargarse del Storage de Supabase).
+
+**Prueba manual en un celular real (Fase 10):**
+- [ ] Compartir una prenda **con foto** en Android y en iPhone, con una foto real de Supabase:
+      llega la foto y el texto, sin precio mayorista.
+- [ ] Registrar dos consultas sobre una talla agotada, reponerla desde la celda y avisar por WhatsApp
+      a una persona y marcar *Ya avisé* a la otra.
+- [ ] *Seguimiento*: abrir `/seguimiento` y tocar *Escribir*; el chat abre con el mensaje.
+- [ ] Crear un apartado con fecha límite pasada (o esperar a que venza uno) y liberarlo; si tiene
+      abono, ver la segunda confirmación y comprobar que el stock sube.
+

@@ -386,16 +386,17 @@ Decisiones acordadas (por defecto, ajustables al empezar cada tarea):
   - Hecho y verificado: `expiredReservations` y `releasePlan` (con tests: vence hoy aún vale, orden, no muta, stock agrupado, abonos), `useReleaseReservations` (cancela en secuencia, sigue si uno falla y devuelve `{released, failed}`), `ReleaseExpiredSheet` (casillas; los apartados con abono vienen sin marcar; si se marca alguno con abono, el botón pide una segunda confirmación en rojo) y `ReleaseExpiredButton` en Pedidos → Apartado y en "Apartados por vencer" de Inicio (solo si hay vencidos). E2E `release-expired` con el apartado vencido con abono del seed (stock repuesto: Blusa +4, Vestido +2; cerrar sin cancelar); con mutante (quitar la segunda confirmación) falla. Móvil 390×844: sin desborde, táctiles ≥44 px, sin errores de consola. Sin SQL: reutiliza `transition_order`.
   - Límites: el "falló" parcial no tiene test propio (el mock no falla con un apartado vencido válido); no se avisa a la clienta; un apartado sin fecha límite no cuenta como vencido.
 
-- [ ] **10.5 Cierre de la Fase 10**
+- [x] **10.5 Cierre de la Fase 10**
   - Objetivo: documentación (`docs/operacion.md`: cómo usar cada herramienta y qué hacer si no llega el mensaje), repaso móvil de las cuatro pantallas a 390×844 (táctiles ≥ 44 px, sin desborde) y prueba en un celular real. Sin SQL.
   - Listo: `typecheck`, `lint`, `test`, `build` y `test:e2e` en verde; checklist de prueba manual anotado en el checklist de `docs/operacion.md`.
+  - Hecho y verificado: `docs/operacion.md` §11 (cada herramienta, constantes de seguimiento, "si no llega el mensaje" y checklist de prueba en celular real); repaso móvil conjunto a 390×844 de detalle de prenda, hoja de aviso, Inicio, Seguimiento y hoja de liberar (sin desborde, táctiles ≥44 px, sin errores de consola); y el E2E `sales-flow` ya no depende de la hora (reloj del navegador fijo a mediodía).
+  - Pendiente de la persona: la prueba en un celular real (Android y iPhone, foto real de Supabase) del §11; no se puede hacer desde aquí.
 
 Fuera de alcance de esta fase (queda en Pendientes): notificaciones push de apartados por vencer (necesitan backend y permisos del navegador), "ya avisé" persistente, cambios y devoluciones, editar un apartado, reportes y roles.
 
 ---
 
 ## Pendientes / ideas (fuera de alcance actual)
-- E2E `sales-flow` es frágil de madrugada (UTC 00:00–01:00): la venta "de hoy" del seed usa horas atrás y cae en el día anterior. Fijar la hora en el seed o en la prueba.
 - Catálogo público: al abrir `/c/<slug>` el navegador ofrece instalar la app del CRM (el manifest es de toda la app); decidir si el catálogo debe excluirse o tener su propio manifest.
 - Modo Supabase: la sección "Reiniciar demo" de Ajustes sigue visible (falla con aviso); ocultarla cuando se retoque esa pantalla.
 - Más monedas en Ajustes (hoy solo NIO y USD; añadir en `CURRENCY_OPTIONS`).
