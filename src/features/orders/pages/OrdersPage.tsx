@@ -10,6 +10,7 @@ import { useCustomers } from "../../customers/hooks";
 import { useSettings } from "../../settings/hooks";
 import { OrderCard } from "../components/OrderCard";
 import { QuickInquirySheet } from "../components/QuickInquirySheet";
+import { ReleaseExpiredButton } from "../components/ReleaseExpiredButton";
 import { StatusTabs } from "../components/StatusTabs";
 import { useOrders } from "../hooks";
 import {
@@ -90,14 +91,17 @@ export function OrdersPage() {
       ) : (
         <>
           {active === "reserved" && (
-            <p className="text-sm text-neutral-700">
-              Por cobrar:{" "}
-              <Money
-                cents={funnel.reserved.receivable}
-                {...money}
-                className="font-bold"
-              />
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm text-neutral-700">
+                Por cobrar:{" "}
+                <Money
+                  cents={funnel.reserved.receivable}
+                  {...money}
+                  className="font-bold"
+                />
+              </p>
+              <ReleaseExpiredButton />
+            </div>
           )}
           <ul
             role="tabpanel"

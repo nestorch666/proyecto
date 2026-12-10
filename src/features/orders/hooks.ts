@@ -129,6 +129,35 @@ export function useTransitionOrder() {
   });
 }
 
+export type ReleaseResult = { released: string[]; failed: string[] };
+
+/**
+ * Cancela apartados uno por uno (cada uno devuelve su stock). Si uno falla, sigue con los
+ * demás y lo reporta (10.4).
+ */
+export function useReleaseReservations() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (orderIds: readonly string[]): Promise<ReleaseResult> => {
+      const result: ReleaseResult = { released: [], failed: [] };
+      for (const orderId of orderIds) {
+        try {
+          await getRepositories().orders.transition(orderId, "cancelled");
+          result.released.push(orderId);
+        } catch {
+          result.failed.push(orderId);
+        }
+      }
+      return result;
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: orderKeys.all });
+      qc.invalidateQueries({ queryKey: productKeys.all });
+      qc.invalidateQueries({ queryKey: ["metrics"] });
+    },
+  });
+}
+
 export function useAddPayment() {
   const qc = useQueryClient();
   return useMutation({

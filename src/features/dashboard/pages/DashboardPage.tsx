@@ -16,8 +16,9 @@ import { useToast } from "../../../components/ui/toastContext";
 import { formatMoney } from "../../../domain/money";
 import { timeAgo } from "../../../lib/format";
 import { CustomerSheet } from "../../customers/components/CustomerSheet";
-import { useCustomers } from "../../customers/hooks";
+import { useCustomers, useFollowUp } from "../../customers/hooks";
 import { QuickInquirySheet } from "../../orders/components/QuickInquirySheet";
+import { ReleaseExpiredButton } from "../../orders/components/ReleaseExpiredButton";
 import { useNewCatalogRequests } from "../../orders/hooks";
 import { contactLabel, dueState } from "../../orders/logic";
 import { orderPath } from "../../orders/paths";
@@ -35,6 +36,7 @@ export function DashboardPage() {
   const customers = useCustomers();
   const settings = useSettings();
   const requests = useNewCatalogRequests();
+  const followUp = useFollowUp();
   const [period, setPeriod] = useState<Period>("week");
   const [inquiryOpen, setInquiryOpen] = useState(false);
   const [customerOpen, setCustomerOpen] = useState(false);
@@ -139,6 +141,38 @@ export function DashboardPage() {
         </Block>
       )}
 
+      {followUp.data &&
+        followUp.data.stale.length + followUp.data.inactive.length > 0 && (
+          <Block
+            title="Seguimiento"
+            action={
+              <Link
+                to="/seguimiento"
+                className="inline-flex min-h-11 items-center text-sm font-medium text-pink-700 underline"
+              >
+                Ver todas
+              </Link>
+            }
+          >
+            <Link
+              to="/seguimiento"
+              className="flex min-h-11 flex-col gap-0.5 rounded-xl border border-pink-200 bg-pink-50 p-3 active:bg-pink-100"
+            >
+              <span className="font-semibold">
+                {countLabel(followUp.data.stale.length, "persona", "personas")}{" "}
+                sin cerrar
+              </span>
+              <span className="text-sm text-neutral-700">
+                {countLabel(
+                  followUp.data.inactive.length,
+                  "clienta inactiva",
+                  "clientas inactivas",
+                )}
+              </span>
+            </Link>
+          </Block>
+        )}
+
       {dashboard.isError ? (
         <EmptyState
           title="No pudimos cargar el panel"
@@ -211,7 +245,7 @@ export function DashboardPage() {
             )}
           </Block>
 
-          <Block title="Apartados por vencer">
+          <Block title="Apartados por vencer" action={<ReleaseExpiredButton />}>
             {m.dueSoon.length === 0 ? (
               <p className="text-sm text-neutral-600">
                 Nada por vencer. Todo al día.

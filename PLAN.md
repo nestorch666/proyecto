@@ -334,12 +334,65 @@ Decisiones acordadas:
   - Objetivo: aplicar `0008` y `0009` en la nube, actualizar `docs/operacion.md`, compartir el link con la tienda piloto y medir spam real.
   - Hecho (documentación): `docs/supabase-nube.md` (filas de 0008/0009, ejecutarlas por separado, verificación) y `docs/operacion.md` (mapa, pruebas de humo, síntomas de soporte, checklist §9 y nueva sección §10 "Catálogo público" con las consultas para medir el spam). Las migraciones 0008 y 0009 ya se aplicaron en la nube y la verificación de permisos de `anon` dio solo `public_catalog` y `submit_catalog_request`. `vercel.json` no necesita cambios (las fotos salen de `*.supabase.co`, ya permitido).
   - Pendiente (persona):
-    - [ ] Merge a `main` y despliegue en Vercel.
+    - [x] Merge a `main` y despliegue en Vercel.
     - [ ] `SMOKE_URL=<url> SMOKE_SUPABASE_URL=… SMOKE_SUPABASE_ANON_KEY=… npm run test:smoke` en verde.
-    - [ ] Prueba de punta a punta en el celular, en producción (checklist del §9 de `docs/operacion.md`): activar el catálogo, abrir el link sin sesión, enviar una solicitud, verla en Pedidos como "Nuevo", abrirla, escribir por WhatsApp y armar la cotización.
+    - [x] Prueba de punta a punta en el celular, en producción (checklist del §9 de `docs/operacion.md`): activar el catálogo, abrir el link sin sesión, enviar una solicitud, verla en Pedidos como "Nuevo", abrirla, escribir por WhatsApp y armar la cotización. Hecha por la persona: catálogo activado, link abierto en incógnito, cotización simulada y, con un número ya guardado en Clientes, la solicitud se vinculó al cliente existente. Todo bien.
     - [ ] (Opcional) flujo completo contra Supabase local con Docker: `npm run db:start && npm run db:reset && SMOKE_MAILPIT_URL=http://127.0.0.1:54324 npm run test:smoke`, y `npm run db:test` (pgTAP real de `public_catalog.test.sql`).
     - [ ] Compartir el link con la tienda piloto y revisar el spam a los 2–3 días con las consultas del §10.
   - Listo: link público funcionando con la tienda piloto.
+
+---
+
+## ETAPA 4 — Ventas por chat y seguimiento
+
+Qué resuelve: hoy la tienda cotiza con texto, pierde de vista a quien preguntó por una talla agotada o dejó de comprar, y los apartados vencidos hay que cancelarlos uno por uno. Esta etapa agrega cuatro herramientas que aprovechan datos que **ya existen** (fotos, consultas, clientes, apartados), sin migraciones nuevas y sin servicios externos.
+
+Decisiones acordadas (por defecto, ajustables al empezar cada tarea):
+- **Sin migraciones ni dependencias nuevas** en toda la fase: todo se deriva de pedidos, clientes y variantes ya guardados. Lo que necesite persistir algo nuevo (por ejemplo "ya avisé a esta clienta") se anota en Pendientes y se decide después.
+- **Todo termina en un mensaje de WhatsApp listo** (`wa.me` con texto), como la cotización: la persona revisa y envía; la app no manda nada sola.
+- **Lógica pura con tests en `features/*/logic.ts`**; las reglas de fechas usan "hoy" del dispositivo, como el resto de la app.
+- Una tarea por sesión, en este orden: 10.1 → 10.2 → 10.3 → 10.4 (las dos primeras dan más ventas; las otras dos ahorran tiempo).
+
+### Fase 10 · Herramientas de venta y seguimiento
+
+- [x] **10.1 Compartir la foto de la prenda por WhatsApp**
+  - Objetivo: botón "Compartir" en el detalle de la prenda que abre la hoja de compartir del celular con la **foto + mensaje** (nombre, precio de venta y tallas/colores con stock). Si el navegador no puede compartir archivos, comparte solo el texto (`wa.me`) y avisa; sin foto, solo texto. Con la clienta ya elegida en el cotizador, el mensaje usa su nombre.
+  - Lógica (`features/catalog/logic.ts`, con tests): `buildProductShareMessage(product, variants, settings)` (agrupa tallas por color, omite las agotadas, "Agotado" si no queda nada), `canShareFiles()` y la descarga de la foto como `File` (mismo origen o `*.supabase.co`, ya permitidos por la CSP).
+  - Archivos: `features/catalog/pages/ProductDetailPage.tsx`, `features/catalog/logic.ts`, `lib/whatsapp.ts` si hace falta un helper, tests + un E2E con `navigator.share` simulado.
+  - Listo: desde el detalle de una prenda con foto, "Compartir" entrega imagen y texto; sin foto o sin soporte de archivos cae al texto sin error; prueba manual en 390×844 y en un celular real (Android e iPhone si se puede).
+  - Hecho: botón "Compartir prenda" (icono, 44 px) en el detalle. `lib/share.ts` (`shareProduct`, `loadPhotoFile`, entorno inyectable): la foto se **precarga** al abrir la pantalla (`useProductPhotoFile`) porque algunos navegadores exigen compartir justo después del toque; con foto y soporte comparte archivo + texto; si no hay soporte, la foto no cargó o falló, comparte solo el texto con el aviso "No se pudo adjuntar la foto…" (sin foto no avisa); sin hoja de compartir abre `wa.me` con el texto; cerrar la hoja no es un error. Mensaje en `lib/whatsapp.ts` (`buildProductShareMessage`: precio de venta, tallas en stock por color vía `inStockColors`, "agotada" si no queda nada; saluda por el primer nombre si hay clienta en el cotizador).
+  - Verificado: typecheck, lint, 437 tests, build y 22 e2e (4 nuevos con `navigator.share` simulado; 2 mutantes detectados); 390×844 sin desborde ni errores. **Sin probar en un celular real** (la hoja de compartir con archivos solo se confirma ahí: Android e iPhone) ni con una foto de Supabase en producción.
+  - Límites: WhatsApp no permite adjuntar imagen por `wa.me`, así que la foto solo viaja por la hoja de compartir (no se puede elegir el chat desde la app); la foto de la demo es SVG y muchos celulares no la comparten como archivo (caerá al texto); título de la prenda largo se corta con "…" en el encabezado.
+
+- [x] **10.2 Lista de espera por talla agotada** (sin guardar "ya avisé": decisión de la persona; no requiere migración)
+  - Objetivo: saber a quién avisar cuando vuelve una talla. Una línea de consulta/cotización abierta (`inquiry`/`quoted`) **espera** una variante mientras su cantidad es mayor que el stock actual. En el detalle de la prenda: sección "Esperando reposición" (por talla/color: "N personas"). Al **subir el stock desde la celda**, si a alguien que esperaba ya le alcanza, se abre sola la hoja "Volvió la 30 Negro", con un renglón por persona: "Avisar por WhatsApp" (abre el chat con "Hola Ana 👋 Volvió la talla L (Azul) de Camisa… 🎉 ¿Te la aparto?") y "Ya avisé" (la oculta de la hoja; única opción si no hay teléfono).
+  - Sin dominio nuevo ni cambios en Supabase: `waitingByVariant(orders, customers, stockByVariant)` en `features/orders/logic.ts` agrupa por persona (cliente resuelto por id o teléfono; si no, teléfono del contacto; si no, el pedido), la más antigua primero, excluye pedidos que ya no son consulta/cotización. `buildBackInStockMessage` en `lib/whatsapp.ts`. `RestockNoticeSheet` y la sección en `ProductDetailPage.tsx`.
+  - Hecho y verificado: tests unitarios de la lógica y del mensaje; E2E `restock-waitlist` (dos consultas sobre una talla agotada → "2 personas" → reponer → hoja con ambas → "Ya avisé" → desaparecen); con mutante (`>` por `>=`) fallan test y E2E.
+  - Límites (a propósito): "Ya avisé" no se recuerda; si cierras la hoja sin avisar, al quedar con stock ya no aparecen en la sección. La persona que hoy sí tiene stock suficiente no se considera en espera. Si se quisiera recordar el aviso, haría falta guardar un campo por línea (migración).
+
+- [x] **10.3 Seguimiento de clientas**
+  - Objetivo: tarjeta "Seguimiento" en Inicio (y pantalla de lista con filtros) con dos grupos: **inactivas** (compraron antes y llevan ≥ 60 días sin comprar) y **preguntaron y no cerraron** (consulta/cotización sin movimiento hace ≥ 3 días). Cada fila: nombre, hace cuánto y botón "Escribir" con el mensaje listo ("Hola {nombre}, hace tiempo no te vemos por {tienda}…" / "¿Pudiste ver la cotización que te envié?").
+  - Lógica (`features/customers/logic.ts`, con tests): `inactiveCustomers(customers, orders, now, days)`, `staleQuotes(orders, now, days)` (los días como constantes exportadas; configurables en Ajustes solo si la piloto lo pide) y los dos mensajes.
+  - Archivos: `features/dashboard/*`, `features/customers/*`, `lib/whatsapp.ts`, tests + E2E con el seed (fechas fijas).
+  - Listo: con los datos de demo aparecen clientas inactivas y cotizaciones paradas correctas; tocar "Escribir" abre WhatsApp con su mensaje; una clienta con compra reciente no aparece.
+  - Hecho y verificado: `inactiveCustomers`/`staleQuotes` (+ constantes `INACTIVE_DAYS`=60, `STALE_QUOTE_DAYS`=3) en `features/customers/logic.ts`, `useFollowUp`, `FollowUpRow`, página `/seguimiento` (pestañas "Sin cerrar" e "Inactivas") y tarjeta "Seguimiento" en Inicio (conteos; solo aparece si hay alguien). Mensajes `buildInactiveMessage` y `buildQuoteFollowUpMessage`. Tests unitarios de reglas y bordes; E2E `follow-up` adelantando el reloj 70 días (el seed no se tocó: añadir pedidos viejos corre la numeración `#NNNN` y rompe ~18 tests). Con mutante (quitar el umbral de días) fallan tests unitarios. Móvil 390×844: sin desborde, objetivos ≥44 px, sin errores de consola.
+  - Reglas: inactiva = última compra entregada hace ≥60 días y sin consulta/cotización/apartado abierto; sin cerrar = su movimiento más reciente en consulta/cotización tiene ≥3 días y no apartó ni compró después (una persona cuenta una vez; sin teléfono sale sin botón). No recuerda a quién ya se escribió (decisión de la persona; recordarlo requeriría migración). Sin cambios en Supabase.
+
+- [x] **10.4 Liberar apartados vencidos de un toque**
+  - Objetivo: en Pedidos → Apartado (y en la tarjeta "Por vencer" de Inicio), el botón "Liberar vencidos (N)": lista los apartados con fecha límite pasada, muestra cuánto stock se devuelve y, tras confirmar en una hoja, los cancela uno por uno con `ordersRepo.transition(id, "cancelled")` (el stock vuelve por la regla existente). Si alguno falla, sigue con los demás y muestra el resumen ("Liberados 4, 1 falló"). No toca apartados con abonos sin avisar: los que tienen `paidAmount > 0` se marcan y requieren confirmación aparte (hay dinero cobrado).
+  - Lógica (`features/orders/logic.ts`, con tests): `expiredReservations(orders, now)`, `releasePlan(orders)` (stock por variante a devolver y los que tienen abonos).
+  - Archivos: `features/orders/*`, `features/dashboard/*`, tests + E2E (apartado vencido → liberar → stock repuesto).
+  - Listo: en la demo, el apartado vencido se libera, el stock sube y desaparece de "Por vencer"; los apartados con abono piden una segunda confirmación.
+  - Hecho y verificado: `expiredReservations` y `releasePlan` (con tests: vence hoy aún vale, orden, no muta, stock agrupado, abonos), `useReleaseReservations` (cancela en secuencia, sigue si uno falla y devuelve `{released, failed}`), `ReleaseExpiredSheet` (casillas; los apartados con abono vienen sin marcar; si se marca alguno con abono, el botón pide una segunda confirmación en rojo) y `ReleaseExpiredButton` en Pedidos → Apartado y en "Apartados por vencer" de Inicio (solo si hay vencidos). E2E `release-expired` con el apartado vencido con abono del seed (stock repuesto: Blusa +4, Vestido +2; cerrar sin cancelar); con mutante (quitar la segunda confirmación) falla. Móvil 390×844: sin desborde, táctiles ≥44 px, sin errores de consola. Sin SQL: reutiliza `transition_order`.
+  - Límites: el "falló" parcial no tiene test propio (el mock no falla con un apartado vencido válido); no se avisa a la clienta; un apartado sin fecha límite no cuenta como vencido.
+
+- [x] **10.5 Cierre de la Fase 10**
+  - Objetivo: documentación (`docs/operacion.md`: cómo usar cada herramienta y qué hacer si no llega el mensaje), repaso móvil de las cuatro pantallas a 390×844 (táctiles ≥ 44 px, sin desborde) y prueba en un celular real. Sin SQL.
+  - Listo: `typecheck`, `lint`, `test`, `build` y `test:e2e` en verde; checklist de prueba manual anotado en el checklist de `docs/operacion.md`.
+  - Hecho y verificado: `docs/operacion.md` §11 (cada herramienta, constantes de seguimiento, "si no llega el mensaje" y checklist de prueba en celular real); repaso móvil conjunto a 390×844 de detalle de prenda, hoja de aviso, Inicio, Seguimiento y hoja de liberar (sin desborde, táctiles ≥44 px, sin errores de consola); y el E2E `sales-flow` ya no depende de la hora (reloj del navegador fijo a mediodía).
+  - Pendiente de la persona: la prueba en un celular real (Android y iPhone, foto real de Supabase) del §11; no se puede hacer desde aquí.
+
+Fuera de alcance de esta fase (queda en Pendientes): notificaciones push de apartados por vencer (necesitan backend y permisos del navegador), "ya avisé" persistente, cambios y devoluciones, editar un apartado, reportes y roles.
 
 ---
 
@@ -354,6 +407,8 @@ Decisiones acordadas:
 - Catálogo público compartible por link → ahora es la Etapa 3 (Fase 9).
 - Varios usuarios por tienda con roles (dueña / vendedora).
 - Recordatorios automáticos (WhatsApp Business API).
+- Fase 10: "ya avisé" persistente en la lista de espera y en el seguimiento (columna nueva en pedidos o tabla de avisos); notificaciones push de apartados por vencer; días de inactividad/cotización parada configurables en Ajustes.
+- Catálogo público: aviso a la tienda cuando llega una solicitud nueva sin abrir la app (hoy solo se ve al abrirla).
 - Reportes semanales/mensuales y exportación.
 
 
@@ -366,10 +421,10 @@ Decisiones acordadas:
 ### A. Alto valor (primeras después de la Etapa 2)
 1. **Sincronización entre dispositivos y respaldo** ⚠ — hoy los datos viven en `localStorage` de un solo celular. Es el objetivo de 8.1–8.9.
 2. **Fotos reales de las prendas** ⚠ — subir desde la cámara (Storage, compresión WebP ≤ 1200 px; ver 8.4) y varias fotos por prenda.
-3. **Enviar la foto de la prenda por WhatsApp** — compartir imagen + precio + tallas con la hoja de compartir del celular (hoy la cotización es solo texto). Depende de 2.
-4. **Lista de espera por talla agotada** ✔ — las consultas sobre tallas sin stock ya se registran (5.4). Al reponer, avisar "N personas preguntaron por la L" y preparar el mensaje para cada una.
+3. **Enviar la foto de la prenda por WhatsApp** → Fase 10.1 — compartir imagen + precio + tallas con la hoja de compartir del celular (hoy la cotización es solo texto). Depende de 2.
+4. **Lista de espera por talla agotada** → Fase 10.2 ✔ — las consultas sobre tallas sin stock ya se registran (5.4). Al reponer, avisar "N personas preguntaron por la L" y preparar el mensaje para cada una.
 5. **Importación por CSV** ⚠ — ya es la tarea 8.8; decide la adopción en tiendas con catálogo grande.
-6. **Notificaciones push de apartados por vencer** ⚠ — hoy solo aparecen en Inicio. Añadir acción "liberar stock de los vencidos" de un toque.
+6. **Notificaciones push de apartados por vencer** (la acción de liberar vencidos → Fase 10.4) ⚠ — hoy solo aparecen en Inicio. Añadir acción "liberar stock de los vencidos" de un toque.
 
 ### B. Ventas y pedidos
 - **Cambios y devoluciones** (cambio de talla) con efecto correcto en stock; hoy `delivered` es final.
@@ -389,7 +444,7 @@ Decisiones acordadas:
 - Catálogo público compartible por link → Etapa 3 (Fase 9).
 
 ### D. Clientes y seguimiento
-- **Clientes inactivos** ("sin comprar hace 60 días") con mensaje de reactivación listo.
+- **Clientes inactivos** → Fase 10.3 ("sin comprar hace 60 días") con mensaje de reactivación listo.
 - **Cumpleaños** y recordatorios de seguimiento ("preguntó hace 3 días y no cerró").
 - **Más plantillas de WhatsApp**: agradecimiento, "llegó tu pedido", "volvió la talla L" (hoy: cotización y recordatorio de pago ✔).
 - **Medidas y preferencias** además de la talla habitual; **saldo a favor**.

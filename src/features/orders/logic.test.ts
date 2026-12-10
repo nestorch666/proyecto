@@ -13,6 +13,7 @@ import {
   describeOrderShortage,
   describeTransition,
   dueState,
+  expiredReservations,
   groupByStatus,
   isFullyPaidReservation,
   isNewCatalogRequest,
@@ -23,6 +24,7 @@ import {
   nextStatus,
   orderBalance,
   otherTransitions,
+  releasePlan,
   reservationDueDate,
   sortNewestFirst,
   statusFromParam,
@@ -31,6 +33,7 @@ import {
   summarizeItems,
   toOrderMessageInput,
   validatePayment,
+  waitingByVariant,
 } from "./logic";
 
 const NOW = new Date("2026-12-04T15:00:00.000Z");
@@ -433,5 +436,258 @@ describe("9.4a · solicitudes del catálogo", () => {
       toOrderMessageInput(request(), { name: "Ana Pérez" }, settings)
         .customerName,
     ).toBe("Ana Pérez");
+  });
+});
+
+describe("10.2 · waitingByVariant", () => {
+  const cust = (id: string, name: string, phone: string): Customer => ({
+    id,
+    name,
+    phone,
+    tags: [],
+    createdAt: NOW.toISOString(),
+  });
+  /** Agotadas: v1, v2 y v3 sin stock. */
+  const OUT = new Map([
+    ["v1", 0],
+    ["v2", 0],
+    ["v3", 0],
+  ]);
+  const ana = cust("c-ana", "Ana Pérez", "+50588000001");
+  const line = (
+    variantId: string,
+    extra: Partial<Order["items"][number]> = {},
+  ): Order["items"][number] => ({
+    variantId,
+    snapshot: {
+      productName: "Camisa",
+      size: "L",
+      color: "Azul",
+      unitPrice: 1000,
+    },
+    qty: 1,
+    ...extra,
+  });
+  const ord = (id: string, over: Partial<Order> = {}): Order => ({
+    id,
+    number: `#${id.padStart(4, "0")}`,
+    status: "inquiry",
+    channel: "whatsapp",
+    items: [line("v1")],
+    deliveryFee: 0,
+    discount: 0,
+    total: 1000,
+    paidAmount: 0,
+    createdAt: `2026-12-0${id}T10:00:00.000Z`,
+    updatedAt: NOW.toISOString(),
+    statusChangedAt: NOW.toISOString(),
+    ...over,
+  });
+
+  it("junta por persona: dos consultas de la misma clienta cuentan una vez", () => {
+    const m = waitingByVariant(
+      [
+        ord("1", { customerId: "c-ana" }),
+        ord("2", { customerId: "c-ana", status: "quoted" }),
+      ],
+      [ana],
+      OUT,
+    );
+    const people = m.get("v1") ?? [];
+    expect(people).toHaveLength(1);
+    expect(people[0]).toMatchObject({
+      name: "Ana Pérez",
+      phone: "+50588000001",
+      customerId: "c-ana",
+      orderIds: ["1", "2"],
+      since: "2026-12-01T10:00:00.000Z",
+    });
+  });
+
+  it("un pedido sin cliente se une al cliente que tiene ese teléfono", () => {
+    const m = waitingByVariant(
+      [
+        ord("1", { customerId: "c-ana" }),
+        ord("2", { contactName: "Ana V.", contactPhone: "+50588000001" }),
+      ],
+      [ana],
+      OUT,
+    );
+    expect(m.get("v1")).toHaveLength(1);
+    expect(m.get("v1")?.[0]?.orderIds).toEqual(["1", "2"]);
+  });
+
+  it("sin cliente: por teléfono del contacto; sin nada, cada pedido es una persona", () => {
+    const m = waitingByVariant(
+      [
+        ord("1", { contactName: "Luz", contactPhone: "+50577000000" }),
+        ord("2", { contactName: "Luz Otra", contactPhone: "+50577000000" }),
+        ord("3"),
+        ord("4"),
+      ],
+      [],
+      OUT,
+    );
+    const people = m.get("v1") ?? [];
+    expect(people.map((p) => p.name)).toEqual(["Luz", undefined, undefined]);
+    expect(people[0]?.orderIds).toEqual(["1", "2"]);
+    expect(people[1]?.phone).toBeUndefined();
+  });
+
+  it("la más antigua primero", () => {
+    const m = waitingByVariant(
+      [
+        ord("3", { contactPhone: "+50577000003" }),
+        ord("1", { contactPhone: "+50577000001" }),
+        ord("2", { contactPhone: "+50577000002" }),
+      ],
+      [],
+      OUT,
+    );
+    expect(m.get("v1")?.map((p) => p.phone)).toEqual([
+      "+50577000001",
+      "+50577000002",
+      "+50577000003",
+    ]);
+  });
+
+  it("excluye lo que sí alcanza y los pedidos que ya no son consulta/cotización", () => {
+    const orders = [
+      ord("1", { items: [line("v1", { qty: 2 })] }),
+      ord("2", { status: "reserved" }),
+      ord("3", { status: "delivered" }),
+      ord("4", { status: "cancelled" }),
+    ];
+    // Con 1 en stock, la línea de 2 sigue esperando; con 2 ya no.
+    expect(
+      waitingByVariant(orders, [], new Map([["v1", 1]])).get("v1"),
+    ).toHaveLength(1);
+    expect(waitingByVariant(orders, [], new Map([["v1", 2]])).size).toBe(0);
+    expect(
+      waitingByVariant(orders, [], new Map([["v1", 0]])).get("v1"),
+    ).toHaveLength(1);
+    // Variante desconocida: no cuenta.
+    expect(waitingByVariant(orders, [], new Map()).size).toBe(0);
+  });
+
+  it("separa por variante y solo cuenta las que faltan", () => {
+    const m = waitingByVariant(
+      [
+        ord("1", {
+          customerId: "c-ana",
+          items: [line("v1"), line("v2")],
+        }),
+        ord("2", { customerId: "c-ana", items: [line("v3")] }),
+      ],
+      [ana],
+      new Map([
+        ["v1", 0],
+        ["v2", 5],
+        ["v3", 0],
+      ]),
+    );
+    expect([...m.keys()].sort()).toEqual(["v1", "v3"]);
+  });
+
+  it("no muta las entradas", () => {
+    const orders = [ord("2"), ord("1")];
+    waitingByVariant(orders, [], OUT);
+    expect(orders.map((o) => o.id)).toEqual(["2", "1"]);
+  });
+});
+
+describe("10.4 · liberar apartados vencidos", () => {
+  const NOW10 = new Date(2026, 11, 10, 15, 0, 0);
+  const day = (offset: number) =>
+    new Date(2026, 11, 10 + offset, 12, 0, 0).toISOString();
+  const line = (
+    variantId: string,
+    qty: number,
+    size = "L",
+  ): Order["items"][number] => ({
+    variantId,
+    snapshot: {
+      productName: "Camisa",
+      size,
+      color: "Azul",
+      unitPrice: 1000,
+    },
+    qty,
+  });
+  const res = (id: string, over: Partial<Order> = {}): Order => ({
+    id,
+    number: `#${id}`,
+    status: "reserved",
+    channel: "whatsapp",
+    items: [line("v1", 1)],
+    deliveryFee: 0,
+    discount: 0,
+    total: 1000,
+    paidAmount: 0,
+    dueDate: day(-1),
+    createdAt: day(-10),
+    updatedAt: day(-10),
+    statusChangedAt: day(-10),
+    ...over,
+  });
+
+  it("solo apartados con fecha límite pasada; vence hoy todavía vale; el más atrasado primero", () => {
+    const list = expiredReservations(
+      [
+        res("a", { dueDate: day(-1) }),
+        res("b", { dueDate: day(0) }),
+        res("c", { dueDate: day(-5) }),
+        res("d", { dueDate: undefined }),
+        res("e", { status: "quoted", dueDate: day(-9) }),
+        res("f", { status: "delivered", dueDate: day(-9) }),
+        res("g", { dueDate: day(3) }),
+      ],
+      NOW10,
+    );
+    expect(list.map((o) => o.id)).toEqual(["c", "a"]);
+  });
+
+  it("no muta la entrada", () => {
+    const orders = [
+      res("a", { dueDate: day(-1) }),
+      res("c", { dueDate: day(-5) }),
+    ];
+    expiredReservations(orders, NOW10);
+    expect(orders.map((o) => o.id)).toEqual(["a", "c"]);
+  });
+
+  it("releasePlan junta el stock por variante y suma las prendas", () => {
+    const plan = releasePlan([
+      res("a", { items: [line("v1", 2), line("v2", 1, "M")] }),
+      res("b", { items: [line("v1", 3)] }),
+    ]);
+    expect(plan.units).toBe(6);
+    expect(plan.stock).toEqual([
+      {
+        variantId: "v1",
+        productName: "Camisa",
+        size: "L",
+        color: "Azul",
+        qty: 5,
+      },
+      {
+        variantId: "v2",
+        productName: "Camisa",
+        size: "M",
+        color: "Azul",
+        qty: 1,
+      },
+    ]);
+    expect(plan.withPayment).toEqual([]);
+  });
+
+  it("releasePlan marca los apartados con dinero cobrado", () => {
+    const a = res("a", { paidAmount: 500 });
+    const b = res("b");
+    expect(releasePlan([a, b]).withPayment).toEqual([a]);
+  });
+
+  it("releasePlan sin pedidos: vacío", () => {
+    expect(releasePlan([])).toEqual({ stock: [], units: 0, withPayment: [] });
   });
 });

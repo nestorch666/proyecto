@@ -1,5 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { type CustomerInput, getRepositories } from "../../data";
+import { useOrders } from "../orders/hooks";
+import { inactiveCustomers, staleQuotes } from "./logic";
 
 export const customerKeys = {
   all: ["customers"] as const,
@@ -33,4 +36,26 @@ export function useSaveCustomer() {
       qc.invalidateQueries({ queryKey: ["metrics"] });
     },
   });
+}
+
+/** Seguimiento de clientas (10.3): inactivas y cotizaciones sin cerrar, calculadas al vuelo. */
+export function useFollowUp() {
+  const customers = useCustomers();
+  const orders = useOrders();
+  const now = useMemo(() => new Date(), []);
+  const data = useMemo(
+    () =>
+      customers.data && orders.data
+        ? {
+            inactive: inactiveCustomers(customers.data, orders.data, now),
+            stale: staleQuotes(orders.data, customers.data, now),
+          }
+        : undefined,
+    [customers.data, orders.data, now],
+  );
+  return {
+    data,
+    isLoading: customers.isLoading || orders.isLoading,
+    isError: customers.isError || orders.isError,
+  };
 }

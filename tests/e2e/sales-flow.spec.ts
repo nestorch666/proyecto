@@ -32,6 +32,12 @@ test("flujo de venta: cliente → cotizar → apartar → abonar → entregar �
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
+  // El seed pone ventas "de hoy" unas horas atrás: de madrugada caerían en el día anterior.
+  // Se fija el reloj del navegador a mediodía para que la prueba no dependa de la hora.
+  const noon = new Date();
+  noon.setHours(12, 0, 0, 0);
+  await page.clock.install({ time: noon });
+
   const camisa0 = await stockOf(page, "Camisa de cuadros");
   const falda0 = await stockOf(page, "Falda cargo");
 

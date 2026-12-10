@@ -432,3 +432,129 @@ export function customerForOrder(
   }
   return undefined;
 }
+
+// ------------------------------------------------------------------
+// Lista de espera por talla agotada (10.2)
+// ------------------------------------------------------------------
+
+/** Una persona que espera que vuelva una variante (sin repetirla aunque haya preguntado varias veces). */
+export type WaitingPerson = {
+  /** Cliente (id), si no su teléfono, si no el pedido: identifica a la persona. */
+  key: string;
+  /** Cliente guardado o nombre del contacto; vacío si no se sabe. */
+  name?: string;
+  /** E.164; sin teléfono no se puede abrir el chat (solo "Ya avisé"). */
+  phone?: string;
+  customerId?: string;
+  /** Pedidos donde espera esa variante. */
+  orderIds: string[];
+  /** Fecha de la consulta más antigua (ISO). */
+  since: string;
+};
+
+/**
+ * Quién espera cada variante. Cuenta una línea de consulta/cotización abierta
+ * (`inquiry`/`quoted`) cuya cantidad **hoy no alcanza** con el stock dado
+ * (`stockByVariant`; una variante que no aparece no cuenta). La más antigua primero.
+ * No guarda nada: quien ya fue avisado deja de aparecer en cuanto hay stock.
+ */
+export function waitingByVariant(
+  orders: readonly Order[],
+  customers: readonly Customer[],
+  stockByVariant: ReadonlyMap<string, number>,
+): Map<string, WaitingPerson[]> {
+  const byVariant = new Map<string, Map<string, WaitingPerson>>();
+  const oldestFirst = [...orders].sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt),
+  );
+  for (const order of oldestFirst) {
+    if (order.status !== "inquiry" && order.status !== "quoted") continue;
+    const waiting = order.items.filter(
+      (i) =>
+        i.qty > (stockByVariant.get(i.variantId) ?? Number.POSITIVE_INFINITY),
+    );
+    if (waiting.length === 0) continue;
+    const customer = customerForOrder(order, customers);
+    const phone = customer?.phone ?? order.contactPhone;
+    const key = customer?.id ?? order.contactPhone ?? `order:${order.id}`;
+    for (const item of waiting) {
+      const people =
+        byVariant.get(item.variantId) ?? new Map<string, WaitingPerson>();
+      const person = people.get(key) ?? {
+        key,
+        ...((customer?.name ?? order.contactName) && {
+          name: customer?.name ?? order.contactName,
+        }),
+        ...(phone && { phone }),
+        ...(customer && { customerId: customer.id }),
+        orderIds: [],
+        since: order.createdAt,
+      };
+      if (!person.orderIds.includes(order.id)) person.orderIds.push(order.id);
+      people.set(key, person);
+      byVariant.set(item.variantId, people);
+    }
+  }
+  return new Map(
+    [...byVariant].map(([variantId, people]) => [
+      variantId,
+      [...people.values()],
+    ]),
+  );
+}
+
+// ------------------------------------------------------------------
+// Liberar apartados vencidos (10.4)
+// ------------------------------------------------------------------
+
+/** Apartados cuya fecha límite ya pasó, el más atrasado primero. */
+export function expiredReservations(
+  orders: readonly Order[],
+  now: Date = new Date(),
+): Order[] {
+  return orders
+    .filter((o) => o.status === "reserved" && isOverdue(o.dueDate, now))
+    .sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? ""));
+}
+
+/** Stock que vuelve a una variante al cancelar apartados. */
+export type ReleasedStock = {
+  variantId: string;
+  productName: string;
+  size: string;
+  color: string;
+  qty: number;
+};
+
+export type ReleasePlan = {
+  stock: ReleasedStock[];
+  /** Total de prendas que vuelven. */
+  units: number;
+  /** Apartados con dinero cobrado (`paidAmount > 0`): piden confirmación aparte. */
+  withPayment: Order[];
+};
+
+/** Qué pasa al cancelar estos apartados: stock por variante y cuáles tienen abonos. */
+export function releasePlan(orders: readonly Order[]): ReleasePlan {
+  const byVariant = new Map<string, ReleasedStock>();
+  for (const order of orders) {
+    for (const item of order.items) {
+      const prev = byVariant.get(item.variantId);
+      if (prev) prev.qty += item.qty;
+      else
+        byVariant.set(item.variantId, {
+          variantId: item.variantId,
+          productName: item.snapshot.productName,
+          size: item.snapshot.size,
+          color: item.snapshot.color,
+          qty: item.qty,
+        });
+    }
+  }
+  const stock = [...byVariant.values()];
+  return {
+    stock,
+    units: stock.reduce((sum, s) => sum + s.qty, 0),
+    withPayment: orders.filter((o) => o.paidAmount > 0),
+  };
+}
