@@ -445,6 +445,12 @@ describe("10.2 · waitingByVariant", () => {
     tags: [],
     createdAt: NOW.toISOString(),
   });
+  /** Agotadas: v1, v2 y v3 sin stock. */
+  const OUT = new Map([
+    ["v1", 0],
+    ["v2", 0],
+    ["v3", 0],
+  ]);
   const ana = cust("c-ana", "Ana Pérez", "+50588000001");
   const line = (
     variantId: string,
@@ -458,7 +464,6 @@ describe("10.2 · waitingByVariant", () => {
       unitPrice: 1000,
     },
     qty: 1,
-    askedOutOfStock: true,
     ...extra,
   });
   const ord = (id: string, over: Partial<Order> = {}): Order => ({
@@ -484,6 +489,7 @@ describe("10.2 · waitingByVariant", () => {
         ord("2", { customerId: "c-ana", status: "quoted" }),
       ],
       [ana],
+      OUT,
     );
     const people = m.get("v1") ?? [];
     expect(people).toHaveLength(1);
@@ -503,6 +509,7 @@ describe("10.2 · waitingByVariant", () => {
         ord("2", { contactName: "Ana V.", contactPhone: "+50588000001" }),
       ],
       [ana],
+      OUT,
     );
     expect(m.get("v1")).toHaveLength(1);
     expect(m.get("v1")?.[0]?.orderIds).toEqual(["1", "2"]);
@@ -517,6 +524,7 @@ describe("10.2 · waitingByVariant", () => {
         ord("4"),
       ],
       [],
+      OUT,
     );
     const people = m.get("v1") ?? [];
     expect(people.map((p) => p.name)).toEqual(["Luz", undefined, undefined]);
@@ -532,6 +540,7 @@ describe("10.2 · waitingByVariant", () => {
         ord("2", { contactPhone: "+50577000002" }),
       ],
       [],
+      OUT,
     );
     expect(m.get("v1")?.map((p) => p.phone)).toEqual([
       "+50577000001",
@@ -540,42 +549,47 @@ describe("10.2 · waitingByVariant", () => {
     ]);
   });
 
-  it("excluye líneas ya avisadas, las que no esperaban y pedidos que ya no son consulta/cotización", () => {
-    const m = waitingByVariant(
-      [
-        ord("1", {
-          items: [line("v1", { restockNotifiedAt: NOW.toISOString() })],
-        }),
-        ord("2", { items: [line("v1", { askedOutOfStock: undefined })] }),
-        ord("3", { status: "reserved" }),
-        ord("4", { status: "delivered" }),
-        ord("5", { status: "cancelled" }),
-      ],
-      [],
-    );
-    expect(m.size).toBe(0);
+  it("excluye lo que sí alcanza y los pedidos que ya no son consulta/cotización", () => {
+    const orders = [
+      ord("1", { items: [line("v1", { qty: 2 })] }),
+      ord("2", { status: "reserved" }),
+      ord("3", { status: "delivered" }),
+      ord("4", { status: "cancelled" }),
+    ];
+    // Con 1 en stock, la línea de 2 sigue esperando; con 2 ya no.
+    expect(
+      waitingByVariant(orders, [], new Map([["v1", 1]])).get("v1"),
+    ).toHaveLength(1);
+    expect(waitingByVariant(orders, [], new Map([["v1", 2]])).size).toBe(0);
+    expect(
+      waitingByVariant(orders, [], new Map([["v1", 0]])).get("v1"),
+    ).toHaveLength(1);
+    // Variante desconocida: no cuenta.
+    expect(waitingByVariant(orders, [], new Map()).size).toBe(0);
   });
 
-  it("separa por variante y avisar una no quita la otra", () => {
+  it("separa por variante y solo cuenta las que faltan", () => {
     const m = waitingByVariant(
       [
         ord("1", {
           customerId: "c-ana",
-          items: [
-            line("v1"),
-            line("v2", { restockNotifiedAt: "2026-12-02T00:00:00.000Z" }),
-          ],
+          items: [line("v1"), line("v2")],
         }),
         ord("2", { customerId: "c-ana", items: [line("v3")] }),
       ],
       [ana],
+      new Map([
+        ["v1", 0],
+        ["v2", 5],
+        ["v3", 0],
+      ]),
     );
     expect([...m.keys()].sort()).toEqual(["v1", "v3"]);
   });
 
   it("no muta las entradas", () => {
     const orders = [ord("2"), ord("1")];
-    waitingByVariant(orders, []);
+    waitingByVariant(orders, [], OUT);
     expect(orders.map((o) => o.id)).toEqual(["2", "1"]);
   });
 });

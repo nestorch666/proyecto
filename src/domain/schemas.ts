@@ -100,13 +100,6 @@ export const OrderItemSchema = z.object({
    */
   pack: CatalogPackSchema.optional(),
   packCount: z.number().int().min(1).optional(),
-  /**
-   * Foto del momento de la consulta: la variante no alcanzaba (`stock < qty`). Marca a
-   * quien queda **esperando** que vuelva la talla (lista de espera, 10.2).
-   */
-  askedOutOfStock: z.boolean().optional(),
-  /** Cuándo se le avisó a esta persona que la variante volvió ("ya avisé"). */
-  restockNotifiedAt: isoDate.optional(),
 });
 
 export const OrderSchema = z.object({

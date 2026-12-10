@@ -296,10 +296,6 @@ export function createMemoryRepos(
     const items = input.items.map((line) => {
       const variant = find(state.variants, line.variantId, "Variante");
       const product = find(state.products, variant.productId, "Producto");
-      // Al volver a cotizar se conserva lo que ya se sabía de esa variante (lista de espera).
-      const before = existing?.items.find((i) => i.variantId === variant.id);
-      const askedOutOfStock =
-        before?.askedOutOfStock === true || variant.stock < line.qty;
       return {
         variantId: variant.id,
         snapshot: {
@@ -309,10 +305,6 @@ export function createMemoryRepos(
           unitPrice: unitPrice(product, variant, wholesale),
         },
         qty: line.qty,
-        ...(askedOutOfStock && { askedOutOfStock }),
-        ...(before?.restockNotifiedAt && {
-          restockNotifiedAt: before.restockNotifiedAt,
-        }),
       };
     });
     const pricing = computePricing({
@@ -419,15 +411,6 @@ export function createMemoryRepos(
         find(state.customers, customerId, "Cliente");
         order.customerId = customerId;
         order.updatedAt = now().toISOString();
-        return order;
-      }),
-    markRestockNotified: (orderId, variantId) =>
-      write(() => {
-        const order = find(state.orders, orderId, "Pedido");
-        const lines = order.items.filter((i) => i.variantId === variantId);
-        if (lines.length === 0) throw new NotFoundError("Variante", variantId);
-        const stamp = now().toISOString();
-        for (const line of lines) line.restockNotifiedAt ??= stamp;
         return order;
       }),
     transition: (orderId, to) =>

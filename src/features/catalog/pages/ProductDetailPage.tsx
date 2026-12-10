@@ -11,7 +11,7 @@ import { useToast } from "../../../components/ui/toastContext";
 import { browserShareEnv, shareProduct } from "../../../lib/share";
 import { buildProductShareMessage } from "../../../lib/whatsapp";
 import { useCustomers } from "../../customers/hooks";
-import { useMarkRestockNotified, useOrders } from "../../orders/hooks";
+import { useOrders } from "../../orders/hooks";
 import { type WaitingPerson, waitingByVariant } from "../../orders/logic";
 import { useQuoteStore } from "../../quote/store";
 import { useSettings } from "../../settings/hooks";
@@ -30,8 +30,11 @@ export function ProductDetailPage() {
   const money = { currency: settings?.currency, locale: settings?.locale };
   const { data: orders } = useOrders();
   const { data: customers } = useCustomers();
-  const markNotified = useMarkRestockNotified();
-  const [noticeVariantId, setNoticeVariantId] = useState<string | null>(null);
+  // Aviso al reponer (10.2a): solo vive en pantalla, no se guarda.
+  const [notice, setNotice] = useState<{
+    variantId: string;
+    people: WaitingPerson[];
+  } | null>(null);
   const quoteCustomer = useQuoteStore((s) => s.customer);
   const photo = useProductPhotoFile(
     data?.product.photoUrl,
@@ -61,33 +64,34 @@ export function ProductDetailPage() {
 
   const { product, variants } = data;
   const total = totalStock(variants);
-  const waiting = waitingByVariant(orders ?? [], customers ?? []);
+  const waitingFor = (stockOf: (variantId: string, stock: number) => number) =>
+    waitingByVariant(
+      orders ?? [],
+      customers ?? [],
+      new Map(variants.map((v) => [v.id, stockOf(v.id, v.stock)])),
+    );
+  const waiting = waitingFor((_, stock) => stock);
   const waitingVariants = variants.filter(
     (v) => (waiting.get(v.id)?.length ?? 0) > 0,
   );
-  const noticeVariant = variants.find((v) => v.id === noticeVariantId);
-
-  const notify = (person: WaitingPerson) => {
-    if (!noticeVariant) return;
-    markNotified.mutate(
-      { orderIds: person.orderIds, variantId: noticeVariant.id },
-      { onError: () => toast.show("No se pudo marcar como avisada") },
-    );
-  };
+  const noticeVariant = variants.find((v) => v.id === notice?.variantId);
 
   const changeStock = async (variantId: string, stock: number) => {
     const before = variants.find((v) => v.id === variantId);
+    const waitingBefore = waiting.get(variantId) ?? [];
     await updateStock.mutateAsync(
       { variantId, stock },
       { onError: () => toast.show("No se pudo guardar el stock") },
     );
-    if (
-      before &&
-      before.stock <= 0 &&
-      stock > 0 &&
-      (waiting.get(variantId)?.length ?? 0) > 0
-    )
-      setNoticeVariantId(variantId);
+    if (!before || stock <= before.stock) return;
+    // Quienes esperaban y ahora sí les alcanza.
+    const stillWaiting = new Set(
+      waitingFor((id, current) => (id === variantId ? stock : current))
+        .get(variantId)
+        ?.map((p) => p.key),
+    );
+    const people = waitingBefore.filter((p) => !stillWaiting.has(p.key));
+    if (people.length > 0) setNotice({ variantId, people });
   };
 
   const share = async () => {
@@ -201,14 +205,6 @@ export function ProductDetailPage() {
                     {v.size} {v.color} ·{" "}
                     <strong>{n === 1 ? "1 persona" : `${n} personas`}</strong>
                   </span>
-                  {v.stock > 0 && (
-                    <Button
-                      variant="secondary"
-                      onClick={() => setNoticeVariantId(v.id)}
-                    >
-                      Avisar
-                    </Button>
-                  )}
                 </li>
               );
             })}
@@ -219,14 +215,12 @@ export function ProductDetailPage() {
       {noticeVariant && (
         <RestockNoticeSheet
           open
-          onClose={() => setNoticeVariantId(null)}
+          onClose={() => setNotice(null)}
           storeName={settings?.storeName ?? "nuestra tienda"}
           productName={product.name}
           size={noticeVariant.size}
           color={noticeVariant.color}
-          people={waiting.get(noticeVariant.id) ?? []}
-          busy={markNotified.isPending}
-          onNotified={notify}
+          people={notice?.people ?? []}
         />
       )}
 

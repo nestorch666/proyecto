@@ -100,28 +100,6 @@ export function useMarkOrderSeen() {
   });
 }
 
-/**
- * "Ya avisé": marca la variante como avisada en todos los pedidos de esa persona
- * (lista de espera, 10.2).
- */
-export function useMarkRestockNotified() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({
-      orderIds,
-      variantId,
-    }: {
-      orderIds: readonly string[];
-      variantId: string;
-    }) => {
-      for (const orderId of orderIds) {
-        await getRepositories().orders.markRestockNotified(orderId, variantId);
-      }
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: orderKeys.all }),
-  });
-}
-
 /** Vincula un cliente a un pedido sin tocar sus prendas. */
 export function useSetOrderCustomer() {
   const qc = useQueryClient();

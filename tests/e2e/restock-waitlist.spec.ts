@@ -22,7 +22,7 @@ async function askForJeanNegro30(page: Page) {
   await expect(page.getByText(/Consulta #\d+ registrada/)).toBeVisible();
 }
 
-test("lista de espera: avisar a una, 'Ya avisé' a otra, y persiste", async ({
+test("lista de espera: al reponer se avisa a quienes esperaban; ya no aparecen con stock", async ({
   page,
 }) => {
   await stubOpen(page);

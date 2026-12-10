@@ -446,7 +446,7 @@ export type WaitingPerson = {
   /** E.164; sin teléfono no se puede abrir el chat (solo "Ya avisé"). */
   phone?: string;
   customerId?: string;
-  /** Pedidos donde espera esa variante (para marcarlos al avisar). */
+  /** Pedidos donde espera esa variante. */
   orderIds: string[];
   /** Fecha de la consulta más antigua (ISO). */
   since: string;
@@ -454,12 +454,14 @@ export type WaitingPerson = {
 
 /**
  * Quién espera cada variante. Cuenta una línea de consulta/cotización abierta
- * (`inquiry`/`quoted`) que no alcanzaba al registrarla (`askedOutOfStock`) y a la que
- * todavía no se avisó. La más antigua primero.
+ * (`inquiry`/`quoted`) cuya cantidad **hoy no alcanza** con el stock dado
+ * (`stockByVariant`; una variante que no aparece no cuenta). La más antigua primero.
+ * No guarda nada: quien ya fue avisado deja de aparecer en cuanto hay stock.
  */
 export function waitingByVariant(
   orders: readonly Order[],
   customers: readonly Customer[],
+  stockByVariant: ReadonlyMap<string, number>,
 ): Map<string, WaitingPerson[]> {
   const byVariant = new Map<string, Map<string, WaitingPerson>>();
   const oldestFirst = [...orders].sort((a, b) =>
@@ -468,7 +470,8 @@ export function waitingByVariant(
   for (const order of oldestFirst) {
     if (order.status !== "inquiry" && order.status !== "quoted") continue;
     const waiting = order.items.filter(
-      (i) => i.askedOutOfStock && !i.restockNotifiedAt,
+      (i) =>
+        i.qty > (stockByVariant.get(i.variantId) ?? Number.POSITIVE_INFINITY),
     );
     if (waiting.length === 0) continue;
     const customer = customerForOrder(order, customers);

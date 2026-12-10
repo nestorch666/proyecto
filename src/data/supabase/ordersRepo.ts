@@ -94,12 +94,6 @@ export function createSupabaseOrdersRepo(): OrdersRepo {
         orderId,
       ),
 
-    // Llega con la tarea 10.2b (función `mark_restock_notified`).
-    markRestockNotified: () =>
-      Promise.reject(
-        new Error("Marcar avisos de reposición con Supabase llega en 10.2b"),
-      ),
-
     transition: (orderId, to) =>
       afterRpc(
         getSupabase().rpc("transition_order", {
