@@ -502,3 +502,59 @@ export function waitingByVariant(
     ]),
   );
 }
+
+// ------------------------------------------------------------------
+// Liberar apartados vencidos (10.4)
+// ------------------------------------------------------------------
+
+/** Apartados cuya fecha límite ya pasó, el más atrasado primero. */
+export function expiredReservations(
+  orders: readonly Order[],
+  now: Date = new Date(),
+): Order[] {
+  return orders
+    .filter((o) => o.status === "reserved" && isOverdue(o.dueDate, now))
+    .sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? ""));
+}
+
+/** Stock que vuelve a una variante al cancelar apartados. */
+export type ReleasedStock = {
+  variantId: string;
+  productName: string;
+  size: string;
+  color: string;
+  qty: number;
+};
+
+export type ReleasePlan = {
+  stock: ReleasedStock[];
+  /** Total de prendas que vuelven. */
+  units: number;
+  /** Apartados con dinero cobrado (`paidAmount > 0`): piden confirmación aparte. */
+  withPayment: Order[];
+};
+
+/** Qué pasa al cancelar estos apartados: stock por variante y cuáles tienen abonos. */
+export function releasePlan(orders: readonly Order[]): ReleasePlan {
+  const byVariant = new Map<string, ReleasedStock>();
+  for (const order of orders) {
+    for (const item of order.items) {
+      const prev = byVariant.get(item.variantId);
+      if (prev) prev.qty += item.qty;
+      else
+        byVariant.set(item.variantId, {
+          variantId: item.variantId,
+          productName: item.snapshot.productName,
+          size: item.snapshot.size,
+          color: item.snapshot.color,
+          qty: item.qty,
+        });
+    }
+  }
+  const stock = [...byVariant.values()];
+  return {
+    stock,
+    units: stock.reduce((sum, s) => sum + s.qty, 0),
+    withPayment: orders.filter((o) => o.paidAmount > 0),
+  };
+}

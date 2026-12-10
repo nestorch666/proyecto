@@ -13,6 +13,7 @@ import {
   describeOrderShortage,
   describeTransition,
   dueState,
+  expiredReservations,
   groupByStatus,
   isFullyPaidReservation,
   isNewCatalogRequest,
@@ -23,6 +24,7 @@ import {
   nextStatus,
   orderBalance,
   otherTransitions,
+  releasePlan,
   reservationDueDate,
   sortNewestFirst,
   statusFromParam,
@@ -591,5 +593,101 @@ describe("10.2 · waitingByVariant", () => {
     const orders = [ord("2"), ord("1")];
     waitingByVariant(orders, [], OUT);
     expect(orders.map((o) => o.id)).toEqual(["2", "1"]);
+  });
+});
+
+describe("10.4 · liberar apartados vencidos", () => {
+  const NOW10 = new Date(2026, 11, 10, 15, 0, 0);
+  const day = (offset: number) =>
+    new Date(2026, 11, 10 + offset, 12, 0, 0).toISOString();
+  const line = (
+    variantId: string,
+    qty: number,
+    size = "L",
+  ): Order["items"][number] => ({
+    variantId,
+    snapshot: {
+      productName: "Camisa",
+      size,
+      color: "Azul",
+      unitPrice: 1000,
+    },
+    qty,
+  });
+  const res = (id: string, over: Partial<Order> = {}): Order => ({
+    id,
+    number: `#${id}`,
+    status: "reserved",
+    channel: "whatsapp",
+    items: [line("v1", 1)],
+    deliveryFee: 0,
+    discount: 0,
+    total: 1000,
+    paidAmount: 0,
+    dueDate: day(-1),
+    createdAt: day(-10),
+    updatedAt: day(-10),
+    statusChangedAt: day(-10),
+    ...over,
+  });
+
+  it("solo apartados con fecha límite pasada; vence hoy todavía vale; el más atrasado primero", () => {
+    const list = expiredReservations(
+      [
+        res("a", { dueDate: day(-1) }),
+        res("b", { dueDate: day(0) }),
+        res("c", { dueDate: day(-5) }),
+        res("d", { dueDate: undefined }),
+        res("e", { status: "quoted", dueDate: day(-9) }),
+        res("f", { status: "delivered", dueDate: day(-9) }),
+        res("g", { dueDate: day(3) }),
+      ],
+      NOW10,
+    );
+    expect(list.map((o) => o.id)).toEqual(["c", "a"]);
+  });
+
+  it("no muta la entrada", () => {
+    const orders = [
+      res("a", { dueDate: day(-1) }),
+      res("c", { dueDate: day(-5) }),
+    ];
+    expiredReservations(orders, NOW10);
+    expect(orders.map((o) => o.id)).toEqual(["a", "c"]);
+  });
+
+  it("releasePlan junta el stock por variante y suma las prendas", () => {
+    const plan = releasePlan([
+      res("a", { items: [line("v1", 2), line("v2", 1, "M")] }),
+      res("b", { items: [line("v1", 3)] }),
+    ]);
+    expect(plan.units).toBe(6);
+    expect(plan.stock).toEqual([
+      {
+        variantId: "v1",
+        productName: "Camisa",
+        size: "L",
+        color: "Azul",
+        qty: 5,
+      },
+      {
+        variantId: "v2",
+        productName: "Camisa",
+        size: "M",
+        color: "Azul",
+        qty: 1,
+      },
+    ]);
+    expect(plan.withPayment).toEqual([]);
+  });
+
+  it("releasePlan marca los apartados con dinero cobrado", () => {
+    const a = res("a", { paidAmount: 500 });
+    const b = res("b");
+    expect(releasePlan([a, b]).withPayment).toEqual([a]);
+  });
+
+  it("releasePlan sin pedidos: vacío", () => {
+    expect(releasePlan([])).toEqual({ stock: [], units: 0, withPayment: [] });
   });
 });

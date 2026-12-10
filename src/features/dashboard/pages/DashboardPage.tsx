@@ -18,6 +18,7 @@ import { timeAgo } from "../../../lib/format";
 import { CustomerSheet } from "../../customers/components/CustomerSheet";
 import { useCustomers, useFollowUp } from "../../customers/hooks";
 import { QuickInquirySheet } from "../../orders/components/QuickInquirySheet";
+import { ReleaseExpiredButton } from "../../orders/components/ReleaseExpiredButton";
 import { useNewCatalogRequests } from "../../orders/hooks";
 import { contactLabel, dueState } from "../../orders/logic";
 import { orderPath } from "../../orders/paths";
@@ -244,7 +245,7 @@ export function DashboardPage() {
             )}
           </Block>
 
-          <Block title="Apartados por vencer">
+          <Block title="Apartados por vencer" action={<ReleaseExpiredButton />}>
             {m.dueSoon.length === 0 ? (
               <p className="text-sm text-neutral-600">
                 Nada por vencer. Todo al día.
