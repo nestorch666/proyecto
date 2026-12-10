@@ -298,3 +298,24 @@ export function buildBackInStockMessage(
     `${hello} Volvió la talla ${input.size} (${input.color}) de ${input.productName} en ${input.storeName} 🎉 ¿Te la aparto?`,
   );
 }
+
+type FollowUpMessageInput = { storeName: string; customerName?: string };
+
+const greeting = (customerName?: string) => {
+  const name = customerName?.trim();
+  return name ? `Hola ${firstName(name)} 👋` : "Hola 👋";
+};
+
+/** Para una clienta que lleva tiempo sin comprar. */
+export function buildInactiveMessage(input: FollowUpMessageInput): string {
+  return wellFormed(
+    `${greeting(input.customerName)} Hace tiempo no te vemos por ${input.storeName}. Tenemos prendas nuevas, ¿te muestro? 😊`,
+  );
+}
+
+/** Para quien preguntó o recibió una cotización y no respondió. */
+export function buildQuoteFollowUpMessage(input: FollowUpMessageInput): string {
+  return wellFormed(
+    `${greeting(input.customerName)} ¿Pudiste ver la cotización que te envié de ${input.storeName}? Si quieres, te aparto las prendas.`,
+  );
+}

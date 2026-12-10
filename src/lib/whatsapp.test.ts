@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   buildBackInStockMessage,
   buildCatalogRequestMessage,
+  buildInactiveMessage,
   buildOrderMessage,
   buildPaymentReminder,
   buildProductShareMessage,
+  buildQuoteFollowUpMessage,
   buildQuoteMessage,
   buildWhatsAppUrl,
   type OrderMessageInput,
@@ -383,6 +385,32 @@ describe("10.2 · buildBackInStockMessage", () => {
   it("sin nombre: saludo genérico", () => {
     expect(buildBackInStockMessage(input)).toMatch(
       /^Hola 👋 Volvió la talla L/,
+    );
+  });
+});
+
+describe("10.3 · mensajes de seguimiento", () => {
+  it("clienta inactiva: con nombre de pila y sin nombre", () => {
+    expect(
+      buildInactiveMessage({
+        storeName: "Casa Urbana",
+        customerName: " Ana Pérez ",
+      }),
+    ).toBe(
+      "Hola Ana 👋 Hace tiempo no te vemos por Casa Urbana. Tenemos prendas nuevas, ¿te muestro? 😊",
+    );
+    expect(buildInactiveMessage({ storeName: "Casa Urbana" })).toMatch(
+      /^Hola 👋 Hace tiempo/,
+    );
+  });
+  it("cotización sin respuesta", () => {
+    expect(
+      buildQuoteFollowUpMessage({
+        storeName: "Casa Urbana",
+        customerName: "Luz",
+      }),
+    ).toBe(
+      "Hola Luz 👋 ¿Pudiste ver la cotización que te envié de Casa Urbana? Si quieres, te aparto las prendas.",
     );
   });
 });

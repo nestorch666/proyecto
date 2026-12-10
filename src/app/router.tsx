@@ -127,6 +127,13 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: "seguimiento",
+            ...lazyPage(
+              () => import("../features/customers/pages/FollowUpPage"),
+              "FollowUpPage",
+            ),
+          },
+          {
             path: "clientes/:customerId",
             ...lazyPage(
               () => import("../features/customers/pages/CustomerDetailPage"),

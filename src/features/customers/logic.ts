@@ -1,5 +1,6 @@
 import { subtractFloor, sumCents } from "../../domain/money";
 import type { Customer, Order } from "../../domain/schemas";
+import { customerForOrder } from "../orders/logic";
 
 export type CustomerSummary = {
   /** Fecha ISO de la última compra (pedido entregado), si hay. */
@@ -106,4 +107,127 @@ export function customerStats(customerOrders: readonly Order[]): CustomerStats {
         .map((o) => subtractFloor(o.total, o.paidAmount)),
     ),
   };
+}
+
+// ------------------------------------------------------------------
+// Seguimiento de clientas (10.3)
+// ------------------------------------------------------------------
+
+/** Días sin comprar para considerar inactiva a una clienta. */
+export const INACTIVE_DAYS = 60;
+/** Días sin movimiento en una consulta/cotización para dar seguimiento. */
+export const STALE_QUOTE_DAYS = 3;
+
+const DAY_MS = 86_400_000;
+
+/** Una persona a la que conviene escribirle. */
+export type FollowUp = {
+  /** Cliente (id), si no su teléfono, si no el pedido. */
+  key: string;
+  name?: string;
+  /** E.164; sin teléfono no se puede abrir el chat. */
+  phone?: string;
+  customerId?: string;
+  /** Pedido de la cotización parada (solo en "sin cerrar"). */
+  orderId?: string;
+  /** Fecha desde la que cuenta (última compra / último movimiento), ISO. */
+  since: string;
+  /** Días completos desde `since`. */
+  days: number;
+};
+
+const daysBetween = (iso: string, now: Date) =>
+  Math.floor((now.getTime() - new Date(iso).getTime()) / DAY_MS);
+
+const personKey = (order: Order, customer: Customer | undefined) =>
+  customer?.id ?? order.contactPhone ?? `order:${order.id}`;
+
+const isOpen = (o: Pick<Order, "status">) =>
+  o.status === "inquiry" || o.status === "quoted" || o.status === "reserved";
+
+/**
+ * Clientas que compraron antes y llevan `days` o más sin comprar. Excluye a quien tiene
+ * una consulta, cotización o apartado abierto (ya está en otro flujo). Las más antiguas
+ * primero.
+ */
+export function inactiveCustomers(
+  customers: readonly Customer[],
+  orders: readonly Order[],
+  now: Date,
+  days: number = INACTIVE_DAYS,
+): FollowUp[] {
+  const lastPurchase = new Map<string, string>();
+  const busy = new Set<string>();
+  for (const o of orders) {
+    const customer = customerForOrder(o, customers);
+    if (!customer) continue;
+    if (o.status === "delivered") {
+      const prev = lastPurchase.get(customer.id);
+      if (!prev || o.statusChangedAt > prev)
+        lastPurchase.set(customer.id, o.statusChangedAt);
+    } else if (isOpen(o)) busy.add(customer.id);
+  }
+  const result: FollowUp[] = [];
+  for (const c of customers) {
+    const since = lastPurchase.get(c.id);
+    if (!since || busy.has(c.id)) continue;
+    const elapsed = daysBetween(since, now);
+    if (elapsed < days) continue;
+    result.push({
+      key: c.id,
+      name: c.name,
+      phone: c.phone,
+      customerId: c.id,
+      since,
+      days: elapsed,
+    });
+  }
+  return result.sort((a, b) => a.since.localeCompare(b.since));
+}
+
+/**
+ * Personas que preguntaron o recibieron cotización y no cerraron: su movimiento más
+ * reciente en consultas/cotizaciones tiene `days` o más, y no apartaron ni compraron
+ * después. Una persona cuenta una vez. Las más antiguas primero.
+ */
+export function staleQuotes(
+  orders: readonly Order[],
+  customers: readonly Customer[],
+  now: Date,
+  days: number = STALE_QUOTE_DAYS,
+): FollowUp[] {
+  const latestOpen = new Map<string, { order: Order; customer?: Customer }>();
+  const closedAt = new Map<string, string>();
+  for (const o of orders) {
+    const customer = customerForOrder(o, customers);
+    const key = personKey(o, customer);
+    if (o.status === "inquiry" || o.status === "quoted") {
+      const prev = latestOpen.get(key);
+      if (!prev || o.statusChangedAt > prev.order.statusChangedAt)
+        latestOpen.set(key, { order: o, ...(customer && { customer }) });
+    } else if (o.status === "reserved" || o.status === "delivered") {
+      const prev = closedAt.get(key);
+      if (!prev || o.statusChangedAt > prev)
+        closedAt.set(key, o.statusChangedAt);
+    }
+  }
+  const result: FollowUp[] = [];
+  for (const [key, { order, customer }] of latestOpen) {
+    const elapsed = daysBetween(order.statusChangedAt, now);
+    if (elapsed < days) continue;
+    const later = closedAt.get(key);
+    if (later && later > order.statusChangedAt) continue;
+    const name = customer?.name ?? order.contactName;
+    const phone = customer?.phone ?? order.contactPhone;
+    result.push({
+      key,
+      ...(name && { name }),
+      ...(phone && { phone }),
+      ...(customer && { customerId: customer.id }),
+      orderId: order.id,
+      since: order.statusChangedAt,
+      days: elapsed,
+    });
+  }
+  return result.sort((a, b) => a.since.localeCompare(b.since));
 }
