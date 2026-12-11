@@ -1,10 +1,12 @@
 import {
   ArrowLeft,
   ExternalLink,
+  History,
   Plus,
   Settings,
   Tags,
   Upload,
+  UserCog,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -19,7 +21,12 @@ import { KpiCard } from "../../dashboard/components/KpiCard";
 import { useDashboard } from "../../dashboard/hooks";
 import { CsvImport } from "../../settings/components/CsvImport";
 import { useSettings } from "../../settings/hooks";
-import { usePermissions } from "../../staff/hooks";
+import {
+  useActivityFeed,
+  usePermissions,
+  useStaffMembers,
+} from "../../staff/hooks";
+import { ActivityRow } from "../components/ActivityRow";
 import { catalogStats } from "../logic";
 
 const plural = (n: number, one: string, many: string) =>
@@ -47,6 +54,11 @@ export function AdminPage() {
   const stats = products.data ? catalogStats(products.data) : null;
   const m = dashboard.data;
   const isOwner = perms.can("settings.manage");
+  const canStaff = perms.can("staff.manage");
+  const recent = useActivityFeed({}, perms.can("activity.view"));
+  const members = useStaffMembers(canStaff);
+  const myEmail = members.data?.find((x) => x.isMe)?.email ?? undefined;
+  const active = members.data?.filter((x) => x.status === "active").length;
   const publicUrl =
     settings.data?.catalogEnabled && settings.data.slug
       ? `${window.location.origin}/c/${settings.data.slug}`
@@ -196,6 +208,53 @@ export function AdminPage() {
           </div>
           <Action to="/ajustes" icon={<Settings size={20} aria-hidden />}>
             Ajustes de la tienda
+          </Action>
+        </Block>
+      )}
+
+      {canStaff && (
+        <Block title="Personal">
+          <div className="grid grid-cols-1 gap-2">
+            <Action
+              to="/admin/usuarios"
+              icon={<UserCog size={20} aria-hidden />}
+            >
+              <span className="flex-1">Usuarios y permisos</span>
+              {active !== undefined && (
+                <span className="text-sm font-normal text-neutral-600">
+                  {plural(active, "activa", "activas")}
+                </span>
+              )}
+            </Action>
+          </div>
+        </Block>
+      )}
+
+      {perms.can("activity.view") && (
+        <Block title="Actividad reciente">
+          {recent.isPending ? (
+            <Skeleton className="h-16 w-full rounded-xl" />
+          ) : (recent.data?.pages[0] ?? []).length === 0 ? (
+            <p className="text-sm text-neutral-600">
+              Aún no hay cambios registrados.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {(recent.data?.pages[0] ?? []).slice(0, 5).map((e) => (
+                <ActivityRow
+                  key={e.id}
+                  entry={e}
+                  money={money}
+                  myEmail={myEmail}
+                />
+              ))}
+            </ul>
+          )}
+          <Action
+            to="/admin/historial"
+            icon={<History size={20} aria-hidden />}
+          >
+            Ver todo el historial
           </Action>
         </Block>
       )}

@@ -83,6 +83,8 @@ export function useDemoRole(): {
 export function useStaffMembers(enabled = true) {
   return useQuery({
     queryKey: staffKeys.members,
+    // Una persona invitada puede entrar en cualquier momento.
+    staleTime: 0,
     enabled,
     queryFn: () => getRepositories().staff.listMembers(),
   });
@@ -139,6 +141,8 @@ export function useActivityFeed(
   return useInfiniteQuery({
     queryKey: staffKeys.activity(filter),
     enabled,
+    // Lo anotan otros módulos (catálogo, ajustes) y la base: siempre fresco al abrir.
+    staleTime: 0,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       getRepositories().activity.list({

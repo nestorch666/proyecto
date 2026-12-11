@@ -20,6 +20,12 @@ const SCREENS = [
     path: "/admin/categorias",
     ready: "Categorías y variantes",
   },
+  { name: "Usuarios", path: "/admin/usuarios", ready: "Personas con acceso" },
+  {
+    name: "Historial",
+    path: "/admin/historial",
+    ready: "Historial de actividad",
+  },
 ] as const;
 
 /** Elementos táctiles visibles que miden menos de 44 px en alto o ancho. */

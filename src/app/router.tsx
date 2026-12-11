@@ -167,6 +167,30 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            element: <RequirePermission permission="staff.manage" />,
+            children: [
+              {
+                path: "admin/usuarios",
+                ...lazyPage(
+                  () => import("../features/admin/pages/UsersPage"),
+                  "UsersPage",
+                ),
+              },
+            ],
+          },
+          {
+            element: <RequirePermission permission="activity.view" />,
+            children: [
+              {
+                path: "admin/historial",
+                ...lazyPage(
+                  () => import("../features/admin/pages/HistoryPage"),
+                  "HistoryPage",
+                ),
+              },
+            ],
+          },
+          {
             // Ajustes generales y catálogo público: solo la dueña.
             element: <RequirePermission permission="settings.manage" />,
             children: [
