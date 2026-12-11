@@ -14,7 +14,8 @@ export const authKeys = {
 export type ActiveStore = {
   storeId: string;
   storeName: string;
-  role: "owner" | "seller";
+  /** 11.1: roles fijos (owner, catalog_manager, seller); permisos en la base. */
+  role: "owner" | "catalog_manager" | "seller";
 };
 
 /** Sesión actual (`undefined` mientras se lee del dispositivo). */

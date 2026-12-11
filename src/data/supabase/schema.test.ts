@@ -52,6 +52,9 @@ const TABLES = [
   "payments",
 ] as const;
 
+/** Tablas del personal (Etapa 5): no son del dominio de negocio pero sí de la tienda. */
+const STAFF_TABLES = ["store_invitations"] as const;
+
 const snakeToCamel = (s: string) =>
   s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 
@@ -128,11 +131,11 @@ describe("8.1 · migración 0001_init", () => {
     expect(enumsMatchDomain).toEqual([true, true, true, true]);
   });
 
-  it("crea las 9 tablas previstas", () => {
+  it("crea las 9 tablas de negocio y la de invitaciones del personal (11.1)", () => {
     const created = [...sql.matchAll(/create table public\.(\w+) \(/g)].map(
       (m) => m[1],
     );
-    expect(created.sort()).toEqual([...TABLES].sort());
+    expect(created.sort()).toEqual([...TABLES, ...STAFF_TABLES].sort());
   });
 
   it("toda tabla de negocio lleva store_id", () => {
@@ -229,7 +232,7 @@ describe("8.1 · types.ts", () => {
     const names = [...source.slice(from, to).matchAll(/^ {6}(\w+): \{/gm)].map(
       (x) => x[1],
     );
-    expect(names.sort()).toEqual([...TABLES].sort());
+    expect(names.sort()).toEqual([...TABLES, ...STAFF_TABLES].sort());
   });
 
   it("las filas generadas tienen las columnas de la migración", () => {
@@ -365,6 +368,65 @@ describe("9.5 · catálogo público (0009)", () => {
       "submit_catalog_request",
     ]) {
       expect(source, fn).toContain(`${fn}: {`);
+    }
+  });
+});
+
+describe("11.1 · personal autorizado (0010 y 0011)", () => {
+  it("roles y estados del personal", () => {
+    expect(enumValues("member_role")).toEqual([
+      "owner",
+      "seller",
+      "catalog_manager",
+    ]);
+    expect(enumValues("member_status")).toEqual(["active", "suspended"]);
+    expect(enumValues("invitation_status")).toEqual([
+      "pending",
+      "accepted",
+      "revoked",
+    ]);
+  });
+
+  it("store_members suma estado, correo y quién invitó; los tipos lo reflejan", () => {
+    const cols = columnsOf("store_members");
+    for (const c of ["status", "email", "invited_by", "updated_at"]) {
+      expect(cols).toContain(c);
+    }
+    type Member = Database["public"]["Tables"]["store_members"]["Row"];
+    const row: Pick<Member, "status" | "email"> = {
+      status: "active",
+      email: null,
+    };
+    expect(row.status).toBe("active");
+  });
+
+  it("store_invitations: RLS, solo lectura para la dueña y sin escritura directa", () => {
+    expect(sql).toContain(
+      "alter table public.store_invitations enable row level security;",
+    );
+    expect(sql).toMatch(
+      /create policy store_invitations_select_owner on public\.store_invitations\s+for select to authenticated\s+using \(public\.is_store_owner\(store_id\)\)/,
+    );
+    expect(sql).toContain(
+      "revoke insert, update, delete on table public.store_members from authenticated;",
+    );
+  });
+
+  it("las funciones del personal existen en los tipos", () => {
+    type Fn = keyof Database["public"]["Functions"];
+    const fns: Fn[] = [
+      "invite_member",
+      "revoke_invitation",
+      "set_member_role",
+      "suspend_member",
+      "reactivate_member",
+      "remove_member",
+      "accept_invitation",
+      "my_access",
+      "can_manage_catalog",
+    ];
+    for (const f of fns) {
+      expect(sql).toMatch(new RegExp(`create function public\\.${f}\\(`));
     }
   });
 });

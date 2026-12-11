@@ -396,6 +396,53 @@ Fuera de alcance de esta fase (queda en Pendientes): notificaciones push de apar
 
 ---
 
+## ETAPA 5 — Personal autorizado y panel de administración
+
+Qué resuelve: hoy cualquier miembro de la tienda puede hacer todo (salvo administrar miembros) y no hay invitaciones, suspensión ni historial. Esta etapa da a la dueña el control: cada trabajador entra con **su propio correo y código**, solo si fue **invitado**, y ve solo lo que su rol permite. La seguridad real vive en Postgres (RLS + funciones), no en ocultar botones.
+
+Decisiones acordadas con la persona (diagnóstico aprobado el 2026-12-11):
+- **Alta de tiendas abierta:** quien entra con un correo nuevo puede crear **su propia** tienda (aislada). A una tienda ajena solo se entra con invitación.
+- **Roles fijos** en esta versión: `owner` (dueña), `catalog_manager` (administra el catálogo), `seller` (vende). Sin permisos por casilla.
+- **Ajustes generales y catálogo público:** solo `owner`.
+- **Historial** registra también las fotos (subir, reemplazar, eliminar).
+- **Siempre al menos una dueña activa** por tienda: nunca se elimina, suspende ni cambia de rol a la última `owner` (lo garantiza la base, no solo la app).
+- Se reutiliza todo lo existente (`store_members`, `is_store_member`/`is_store_owner`, login con código, pantallas de catálogo). No se borra información. El catálogo público (`/c/:slug`) no cambia.
+- Invitación sin correo automático: Supabase no envía invitaciones sin la clave de servidor (que nunca va en la app). La dueña registra el correo y avisa a la persona; al entrar con su código, la base verifica que **su correo confirmado** tenga invitación.
+- Una persona = una tienda (como hoy): quien ya es miembro de otra tienda no puede aceptar una invitación.
+- **Antes de cada migración en producción** se explica el SQL exacto a ejecutar y el respaldo previo; se aplica en la nube **antes** de desplegar el código que la usa.
+
+Matriz de permisos (la aplica la base de datos):
+
+| Acción | owner | catalog_manager | seller |
+|---|:-:|:-:|:-:|
+| Ver productos y disponibilidad | ✅ | ✅ | ✅ |
+| Crear/editar productos, fotos, tallas, colores, precios, stock manual, publicar/ocultar, categorías, importar catálogo | ✅ | ✅ | ❌ |
+| Clientes (ver, crear, editar, importar) | ✅ | ✅ | ✅ |
+| Pedidos (cotizar, apartar, abonar, entregar, cancelar; el stock lo mueve la función del pedido) | ✅ | ✅ | ✅ |
+| Inicio y métricas | ✅ | ✅ | ✅ |
+| Ajustes de la tienda (incluye catálogo público) | ✅ | ❌ | ❌ |
+| Usuarios y permisos · Historial | ✅ | ❌ | ❌ |
+
+### Fase 11 · Personal autorizado, permisos e historial
+
+- [x] **11.1 Roles, invitaciones y permisos en la base (migraciones 0010 y 0011)**
+  - `0010`: valor `catalog_manager` en `member_role` (archivo aparte: un valor nuevo de enum no se puede usar en la misma transacción).
+  - `0011`: `store_members` + `status` (`active`/`suspended`), `email`, `invited_by`, `updated_at` (los miembros actuales quedan activos, con su correo); tabla `store_invitations` (pendiente/aceptada/revocada; una pendiente por correo y tienda); `is_store_member`/`is_store_owner` exigen estado activo (una suspendida pierde todo en su siguiente petición); helper `can_manage_catalog`; productos, variantes, fotos e `import_catalog` solo para `owner`/`catalog_manager`; ajustes solo `owner`; sin escritura directa en `store_members` (solo funciones); una persona ve su propia membresía y la dueña ve a todas.
+  - Funciones (`security definer`, `search_path = ''`, solo `authenticated`): `invite_member`, `revoke_invitation`, `set_member_role`, `suspend_member`, `reactivate_member`, `remove_member` (solo dueña; nunca sobre sí misma, sobre una dueña ni asignando `owner`), `accept_invitation` (toma el correo **confirmado** de `auth.users`, nunca del navegador) y `my_access` (activa, suspendida, invitada o sin tienda). Trigger que impide dejar una tienda sin dueña activa.
+  - Pruebas: `supabase/tests/staff.test.sql` (matriz por rol, invitaciones, suspensión, última dueña, aislamiento entre tiendas, Storage) y ajuste de las suites existentes a la nueva matriz; validación en PostgreSQL 16 desechable con stub de `auth`/`storage`.
+  - Listo: todas las suites pgTAP en verde en PG16; `typecheck`, `lint`, `test`, `build`, `test:e2e` en verde; `docs/supabase-nube.md` con el SQL exacto, el respaldo previo y la verificación.
+  - Hecho: `0010_member_roles.sql`, `0011_staff_access.sql`, `supabase/tests/staff.test.sql` (91 pruebas), `supabase/rollback/0011_staff_access_down.sql` (reversión sin borrar datos), `types.ts` y `schema.test.ts` al día, `ActiveStore.role` acepta `catalog_manager`. Ajustes a pruebas existentes por cambio de reglas (no por fallos): `rls.test.sql` (la dueña ya no escribe `store_members` directo; la vendedora ya no crea productos, ni ajusta stock, ni edita ajustes; 69 → 72 pruebas) y fixtures de `storage`/`metrics` con rol explícito (el rol por defecto pasó de `owner` a `seller`).
+  - Verificado (2026-12-11), en PostgreSQL 16 desechable con stub de `auth`/`storage` y shim de pgTAP: las 11 migraciones se aplican limpias; 8 suites en verde (363 pruebas: import 21, metrics 21, onboarding 17, public_catalog 77, rls 72, rpc 51, staff 91, storage 13); 8 mutaciones de la migración (sin estado en `is_store_member`, sin correo confirmado, actuar sobre otra dueña, sin trigger de última dueña, cualquier miembro crea productos, cambiar el propio acceso, escritura directa en `store_members`, cualquier miembro sube fotos) detectadas por las pruebas; con la reversión aplicada, las 7 suites anteriores a 11.1 pasan (269); aplicada sobre una base con datos creados como hoy (`create_store` + producto): datos intactos, la dueña queda activa con su correo y sigue editando catálogo y ajustes; las 6 consultas de verificación de `docs/supabase-nube.md` §1.1 dan lo esperado. App: `typecheck`, `lint`, `test` (470), `build` y `test:e2e` (27) en verde.
+  - No verificado aquí: Supabase real (Auth real, Storage real, `supabase test db`), `db:test:concurrency` y `db:test:parity` (necesitan Docker). Pendiente de la persona: aplicar 0010 y 0011 en la nube según `docs/supabase-nube.md` §1.1.
+  - Límites: la app todavía no usa invitaciones ni muestra roles (11.3–11.5); hasta entonces no se puede invitar desde la app (las funciones exigen sesión de dueña; el SQL Editor no la tiene) y un cambio de rol solo se hace con el `update` de `docs/supabase-nube.md` §1.1. Borrar en Auth la cuenta de la última dueña queda bloqueado a propósito.
+- [ ] **11.2 Historial de actividad (migración 0012)**: tabla `activity_log` (tienda, quién, correo, acción, entidad, antes/después, fecha), solo lectura para la dueña y sin escritura desde el cliente; triggers en productos y variantes (alta, precio, stock manual, publicar/ocultar, foto subida/reemplazada/eliminada) y en las funciones de miembros (invitar, revocar, cambiar rol, suspender, reactivar, quitar). El stock que mueven los pedidos se marca "por pedido" (reemplazo de `app_private.apply_stock`) para no llenar el historial. pgTAP + PG16.
+- [ ] **11.3 Contrato y acceso en la app**: `MembersRepo`/`ActivityRepo` (mock y Supabase), `usePermissions()`, rol activo en `ActiveStore`, aceptar la invitación al entrar, pantallas "acceso suspendido" y "sin invitación"; modo demo como dueña con selector de rol solo de demo (para e2e).
+- [ ] **11.4 Panel `/admin`**: resumen (activas, ocultas, sin foto, agotadas, por categoría), categorías con renombrar en bloque, guardas de ruta y botones según rol; reutiliza las pantallas de catálogo existentes.
+- [ ] **11.5 Usuarios y permisos + Historial (pantallas)**: invitar, cambiar rol, suspender, reactivar, quitar; lista de invitaciones; historial con filtros.
+- [ ] **11.6 Cierre**: e2e por rol, repaso móvil 390×844, `docs/operacion.md` (cómo invitar, qué hacer si alguien no puede entrar) y checklist de prueba en la nube.
+
+---
+
 ## Pendientes / ideas (fuera de alcance actual)
 - Catálogo público: al abrir `/c/<slug>` el navegador ofrece instalar la app del CRM (el manifest es de toda la app); decidir si el catálogo debe excluirse o tener su propio manifest.
 - Modo Supabase: la sección "Reiniciar demo" de Ajustes sigue visible (falla con aviso); ocultarla cuando se retoque esa pantalla.

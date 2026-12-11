@@ -18,6 +18,8 @@ el contenido de estos archivos (si ya corriste las anteriores, pega solo las que
 | 7 | `0007_import.sql` | Importación por CSV: funciones `import_catalog` e `import_customers` (todo o nada, 8.8) |
 | 8 | `0008_catalog_columns.sql` | Catálogo público, parte 1: columnas nuevas (link, WhatsApp, contacto de la solicitud, presentaciones) y el canal `catalogo` (9.2) |
 | 9 | `0009_public_catalog.sql` | Catálogo público, parte 2: funciones abiertas al público `public_catalog` y `submit_catalog_request`, límites anti-spam, `mark_order_seen` y `set_order_customer` (9.5) |
+| 10 | `0010_member_roles.sql` | Personal, parte 1: rol `catalog_manager` (administradora de catálogo) (11.1) |
+| 11 | `0011_staff_access.sql` | Personal, parte 2: estados (activa/suspendida), invitaciones, permisos por rol y funciones del personal; siempre una dueña activa (11.1). Ver §1.1 |
 
 **0008 y 0009 se ejecutan en consultas separadas** (Postgres no deja usar un valor de enum recién
 agregado en la misma transacción). Al correr 0009 el editor avisa de una "operación destructiva"
@@ -25,9 +27,67 @@ por un `drop trigger`: es esperado, confirma. Después pega las consultas de ver
 comentadas al final de 0009; la primera debe devolver **exactamente** `public_catalog` y
 `submit_catalog_request` (son las únicas funciones que el público sin sesión puede ejecutar).
 
+**0010 y 0011 también van en consultas separadas** (mismo motivo: un valor nuevo de enum).
+Antes de aplicarlas en producción sigue el procedimiento de §1.1.
+
 **No pegues** `supabase/seed.sql` (es solo para desarrollo local y está vacío) ni nada de
 `supabase/tests/` (son pruebas para la base local). Cada archivo debe terminar con
 "Success. No rows returned"; si uno falla, no sigas con el siguiente y avisa del error.
+
+### 1.1 Aplicar 0010 y 0011 en producción (Fase 11.1)
+
+Qué cambia para quien usa la app: **nada para la dueña** (sigue pudiendo todo). Si hoy hay otra
+persona en la tienda con rol `seller`, desde 0011 **ya no puede editar catálogo ni ajustes** (solo
+vender). Las migraciones no borran datos. La app actual funciona igual con la base nueva, así que
+no hace falta desplegar código al mismo tiempo.
+
+**Antes (respaldo)**
+
+1. Respaldo de la base, cualquiera de estas dos:
+   - Plan de pago: **Database → Backups**, confirma que hay una copia de hoy.
+   - Plan gratuito: la exportación `pg_dump` de `docs/operacion.md` §5 (con fecha en el nombre).
+2. Guarda el personal actual (SQL Editor → Run → botón de exportar CSV del resultado):
+
+   ```sql
+   -- ¿Ya está aplicada? Debe decir false.
+   select exists (select 1 from pg_type where typname = 'member_status') as ya_aplicada;
+   -- Personal actual de cada tienda.
+   select m.store_id, u.email, m.role, m.created_at
+   from public.store_members m join auth.users u on u.id = m.user_id
+   order by 1, 3;
+   ```
+
+**Aplicar** (SQL Editor, una consulta por archivo, en este orden)
+
+1. Pega `0010_member_roles.sql` completo → Run → "Success. No rows returned".
+2. **New query**, pega `0011_staff_access.sql` completo → Run. El editor puede avisar de una
+   "operación destructiva" (son `drop policy` que se reemplazan por las nuevas, y `revoke`): es
+   esperado, confirma. Debe terminar en "Success".
+
+**Verificar** (las consultas están comentadas al final de 0011)
+
+| Consulta | Resultado esperado |
+|---|---|
+| `select unnest(enum_range(null::public.member_role));` | `owner`, `seller`, `catalog_manager` |
+| `select role, status, email from public.store_members;` | todas `active` y con correo |
+| tiendas sin dueña activa (consulta 3) | 0 filas |
+| funciones que ejecuta `anon` (consulta 4) | **exactamente** `public_catalog` y `submit_catalog_request` |
+| `select has_table_privilege('authenticated', 'public.store_members', 'INSERT, UPDATE, DELETE');` | `false` |
+
+Después, en el celular con tu cuenta de dueña: abre una prenda y cambia su stock, edita Ajustes y
+guarda, y cotiza un pedido. Todo debe funcionar como antes. Abre el link del catálogo en una
+pestaña privada: debe verse igual.
+
+**Si alguien que ya era `seller` debe seguir editando el catálogo** (hasta que llegue la pantalla
+de Usuarios en 11.5), en el SQL Editor:
+
+```sql
+update public.store_members set role = 'catalog_manager' where email = 'correo@ejemplo.com';
+```
+
+**Si algo sale mal:** pega `supabase/rollback/0011_staff_access_down.sql` (vuelve los permisos a
+como estaban, sin borrar datos; probado en PostgreSQL 16) y avisa del error. Si hubiera algo peor,
+restaura el respaldo del paso 1.
 
 ## 2. Correo con código de 6 dígitos
 

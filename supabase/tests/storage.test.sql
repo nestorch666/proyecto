@@ -9,9 +9,10 @@ insert into auth.users (id, aud, role, email) values
 insert into public.stores (id) values
   ('51000000-0000-0000-0000-000000000001'),
   ('52000000-0000-0000-0000-000000000002');
-insert into public.store_members (store_id, user_id) values
-  ('51000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-00000000000a'),
-  ('52000000-0000-0000-0000-000000000002', 'bbbbbbbb-0000-0000-0000-00000000000b');
+-- Rol explícito: desde 11.1 el rol por defecto es 'seller'.
+insert into public.store_members (store_id, user_id, role) values
+  ('51000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-00000000000a', 'owner'),
+  ('52000000-0000-0000-0000-000000000002', 'bbbbbbbb-0000-0000-0000-00000000000b', 'owner');
 -- Foto previa de la tienda 2 (creada como administrador).
 insert into storage.objects (bucket_id, name, owner_id) values
   ('product-photos', '52000000-0000-0000-0000-000000000002/ajena.webp', null);

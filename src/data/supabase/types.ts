@@ -360,24 +360,87 @@ export type Database = {
           },
         ];
       };
+      store_invitations: {
+        Row: {
+          accepted_at: string | null;
+          accepted_by: string | null;
+          created_at: string;
+          email: string;
+          id: string;
+          invited_by: string | null;
+          revoked_at: string | null;
+          role: Database["public"]["Enums"]["member_role"];
+          status: Database["public"]["Enums"]["invitation_status"];
+          store_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          accepted_at?: string | null;
+          accepted_by?: string | null;
+          created_at?: string;
+          email: string;
+          id?: string;
+          invited_by?: string | null;
+          revoked_at?: string | null;
+          role: Database["public"]["Enums"]["member_role"];
+          status?: Database["public"]["Enums"]["invitation_status"];
+          store_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          accepted_at?: string | null;
+          accepted_by?: string | null;
+          created_at?: string;
+          email?: string;
+          id?: string;
+          invited_by?: string | null;
+          revoked_at?: string | null;
+          role?: Database["public"]["Enums"]["member_role"];
+          status?: Database["public"]["Enums"]["invitation_status"];
+          store_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "store_invitations_store_id_fkey";
+            columns: ["store_id"];
+            isOneToOne: false;
+            referencedRelation: "stores";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       store_members: {
         Row: {
           created_at: string;
+          email: string | null;
+          invited_by: string | null;
           role: Database["public"]["Enums"]["member_role"];
+          status: Database["public"]["Enums"]["member_status"];
           store_id: string;
+          updated_at: string;
           user_id: string;
         };
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          email?: string | null;
+          invited_by?: string | null;
           role?: Database["public"]["Enums"]["member_role"];
+          status?: Database["public"]["Enums"]["member_status"];
           store_id: string;
+          updated_at?: string;
           user_id: string;
         };
         Update: {
           created_at?: string;
+          email?: string | null;
+          invited_by?: string | null;
           role?: Database["public"]["Enums"]["member_role"];
+          status?: Database["public"]["Enums"]["member_status"];
           store_id?: string;
+          updated_at?: string;
           user_id?: string;
         };
         Relationships: [
@@ -473,6 +536,8 @@ export type Database = {
         };
         Returns: string;
       };
+      accept_invitation: { Args: never; Returns: string | null };
+      can_manage_catalog: { Args: { p_store_id: string }; Returns: boolean };
       can_write_store_photo: {
         Args: { p_object_name: string };
         Returns: boolean;
@@ -502,9 +567,35 @@ export type Database = {
         Args: { p_rows: Json; p_store_id: string };
         Returns: Json;
       };
+      invite_member: {
+        Args: {
+          p_email: string;
+          p_role: Database["public"]["Enums"]["member_role"];
+          p_store_id: string;
+        };
+        Returns: string;
+      };
       is_store_member: { Args: { p_store_id: string }; Returns: boolean };
       is_store_owner: { Args: { p_store_id: string }; Returns: boolean };
       mark_order_seen: { Args: { p_order_id: string }; Returns: string };
+      my_access: { Args: never; Returns: Json };
+      reactivate_member: {
+        Args: { p_store_id: string; p_user_id: string };
+        Returns: string;
+      };
+      remove_member: {
+        Args: { p_store_id: string; p_user_id: string };
+        Returns: string;
+      };
+      revoke_invitation: { Args: { p_invitation_id: string }; Returns: string };
+      set_member_role: {
+        Args: {
+          p_role: Database["public"]["Enums"]["member_role"];
+          p_store_id: string;
+          p_user_id: string;
+        };
+        Returns: string;
+      };
       public_catalog: { Args: { p_slug: string }; Returns: Json };
       set_order_customer: {
         Args: { p_customer_id: string; p_order_id: string };
@@ -513,6 +604,10 @@ export type Database = {
       submit_catalog_request: {
         Args: { p_request: Json; p_slug: string };
         Returns: Json;
+      };
+      suspend_member: {
+        Args: { p_store_id: string; p_user_id: string };
+        Returns: string;
       };
       transition_order: {
         Args: {
@@ -528,7 +623,9 @@ export type Database = {
     };
     Enums: {
       catalog_pack: "unit" | "third" | "half_dozen" | "dozen";
-      member_role: "owner" | "seller";
+      invitation_status: "pending" | "accepted" | "revoked";
+      member_role: "owner" | "seller" | "catalog_manager";
+      member_status: "active" | "suspended";
       order_channel:
         | "whatsapp"
         | "instagram"
@@ -676,7 +773,9 @@ export const Constants = {
   public: {
     Enums: {
       catalog_pack: ["unit", "third", "half_dozen", "dozen"],
-      member_role: ["owner", "seller"],
+      invitation_status: ["pending", "accepted", "revoked"],
+      member_role: ["owner", "seller", "catalog_manager"],
+      member_status: ["active", "suspended"],
       order_channel: [
         "whatsapp",
         "instagram",
