@@ -77,6 +77,11 @@ export interface ProductsRepo {
     products: Product[];
     variants: Variant[];
   }): Promise<ImportCatalogResult>;
+  /**
+   * Cambia la categoría de TODAS las prendas que tienen `from` (11.4). `to` se recorta y
+   * no puede quedar vacía. Devuelve cuántas prendas cambiaron.
+   */
+  renameCategory(from: string, to: string): Promise<{ updated: number }>;
 }
 
 export interface CustomersRepo {

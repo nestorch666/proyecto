@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  type ActivityDraft,
   productActivity,
   settingsActivity,
   variantActivity,
@@ -225,6 +226,21 @@ export function createMemoryRepos(
         upsert(state.variants, next);
         staff.log(variantActivity(variant, next, product.name));
         return next;
+      }),
+    renameCategory: (from, to) =>
+      write(() => {
+        const drafts: ActivityDraft[] = [];
+        let updated = 0;
+        for (const [i, p] of state.products.entries()) {
+          if (p.category !== from) continue;
+          const next = ProductSchema.parse({ ...p, category: to });
+          if (next.category === p.category) continue;
+          drafts.push(...productActivity(p, next));
+          state.products[i] = next;
+          updated++;
+        }
+        staff.log(drafts);
+        return { updated };
       }),
     importCatalog: (plan) =>
       write(() => {
@@ -686,6 +702,7 @@ export function createMemoryRepos(
       save: "catalog.manage",
       updateStock: "catalog.manage",
       importCatalog: "catalog.manage",
+      renameCategory: "catalog.manage",
     }),
     customers: guarded(customers, ensure),
     orders: guarded(orders, ensure),

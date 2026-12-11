@@ -8,7 +8,8 @@ import { buildVariantMatrix, colorSwatch } from "../logic";
 type Props = {
   variants: Variant[];
   saving?: boolean;
-  onUpdateStock: (variantId: string, stock: number) => Promise<unknown>;
+  /** Sin esto la tabla es solo de lectura (11.4: quien no administra el catálogo). */
+  onUpdateStock?: (variantId: string, stock: number) => Promise<unknown>;
 };
 
 function ColorDot({ color }: { color: string }) {
@@ -40,7 +41,7 @@ export function VariantMatrix({ variants, saving, onUpdateStock }: Props) {
     setDraft(v.stock);
   };
   const save = async () => {
-    if (!editing) return;
+    if (!editing || !onUpdateStock) return;
     await onUpdateStock(editing.id, draft);
     setEditingId(null);
   };
@@ -81,19 +82,33 @@ export function VariantMatrix({ variants, saving, onUpdateStock }: Props) {
                         –
                       </td>
                     );
+                  const tone =
+                    v.stock === 0
+                      ? "bg-neutral-100 text-neutral-500 line-through"
+                      : v.stock <= 2
+                        ? "bg-amber-100 text-amber-900"
+                        : "bg-green-50 text-green-900";
+                  if (!onUpdateStock) {
+                    return (
+                      <td key={size}>
+                        <span
+                          className={`flex min-h-11 min-w-11 items-center justify-center rounded-lg text-base font-semibold ${tone}`}
+                        >
+                          <span aria-hidden>{v.stock}</span>
+                          <span className="sr-only">
+                            {color} talla {size}: {v.stock} en stock
+                          </span>
+                        </span>
+                      </td>
+                    );
+                  }
                   return (
                     <td key={size}>
                       <button
                         type="button"
                         onClick={() => open(v)}
                         aria-label={`${color} talla ${size}: ${v.stock} en stock. Ajustar`}
-                        className={`min-h-11 min-w-11 w-full rounded-lg text-base font-semibold active:bg-pink-100 ${
-                          v.stock === 0
-                            ? "bg-neutral-100 text-neutral-500 line-through"
-                            : v.stock <= 2
-                              ? "bg-amber-100 text-amber-900"
-                              : "bg-green-50 text-green-900"
-                        }`}
+                        className={`min-h-11 min-w-11 w-full rounded-lg text-base font-semibold active:bg-pink-100 ${tone}`}
                       >
                         {v.stock}
                       </button>

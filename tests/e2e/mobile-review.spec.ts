@@ -14,6 +14,12 @@ const SCREENS = [
   { name: "Pedidos", path: "/pedidos", ready: "Pedidos" },
   { name: "Clientes", path: "/clientes", ready: "Clientes" },
   { name: "Ajustes", path: "/ajustes", ready: "Datos de pago" },
+  { name: "Administración", path: "/admin", ready: "Ventas de hoy" },
+  {
+    name: "Categorías",
+    path: "/admin/categorias",
+    ready: "Categorías y variantes",
+  },
 ] as const;
 
 /** Elementos táctiles visibles que miden menos de 44 px en alto o ancho. */

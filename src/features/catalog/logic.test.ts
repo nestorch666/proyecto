@@ -9,7 +9,10 @@ import {
   EMPTY_FILTERS,
   filterProducts,
   generateVariants,
+  hasActiveFilters,
   inStockColors,
+  parseCatalogStatus,
+  sheetFilterCount,
   summarizeProduct,
   totalStock,
   validateProductForm,
@@ -54,6 +57,46 @@ const items = [
 ];
 
 const names = (r: ProductWithVariants[]) => r.map((i) => i.product.id);
+
+describe("filterProducts · estado (11.4)", () => {
+  it("por defecto solo publicadas; 'Ocultas' solo las ocultas", () => {
+    expect(names(filterProducts(items, EMPTY_FILTERS))).not.toContain("d");
+    expect(
+      names(filterProducts(items, { ...EMPTY_FILTERS, status: "hidden" })),
+    ).toEqual(["d"]);
+  });
+
+  it("agotadas, stock bajo y sin foto (entre las publicadas)", () => {
+    expect(
+      names(filterProducts(items, { ...EMPTY_FILTERS, status: "out" })),
+    ).toEqual(["c"]);
+    expect(
+      names(filterProducts(items, { ...EMPTY_FILTERS, status: "low" })),
+    ).toEqual(["a", "b"]);
+    const withPhoto = items.map((i) =>
+      i.product.id === "a"
+        ? { ...i, product: { ...i.product, photoUrl: "x.jpg" } }
+        : i,
+    );
+    expect(
+      names(
+        filterProducts(withPhoto, { ...EMPTY_FILTERS, status: "no_photo" }),
+      ),
+    ).toEqual(["b", "c"]);
+  });
+
+  it("el estado cuenta como filtro activo y en el sheet", () => {
+    const f = { ...EMPTY_FILTERS, status: "out" as const };
+    expect(hasActiveFilters(f)).toBe(true);
+    expect(sheetFilterCount(f)).toBe(1);
+  });
+
+  it("?estado= de la URL", () => {
+    expect(parseCatalogStatus("hidden")).toBe("hidden");
+    expect(parseCatalogStatus("otra")).toBe("");
+    expect(parseCatalogStatus(null)).toBe("");
+  });
+});
 
 describe("filterProducts", () => {
   it("busca 'jean' + talla 30 y solo muestra coincidencias con stock en 30", () => {

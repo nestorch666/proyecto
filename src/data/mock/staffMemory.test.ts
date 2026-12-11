@@ -350,3 +350,37 @@ describe("historial en el mock (igual que los triggers de 0012)", () => {
     expect(await repos.activity.list()).toEqual([]);
   });
 });
+
+describe("renombrar categoría (11.4)", () => {
+  it("cambia todas las prendas de la categoría y anota cada una", async () => {
+    const repos = make();
+    const [{ product }] = await repos.products.list();
+    const from = product.category;
+    const count = (await repos.products.list()).filter(
+      (i) => i.product.category === from,
+    ).length;
+    expect(await repos.products.renameCategory(from, "  Nueva  ")).toEqual({
+      updated: count,
+    });
+    const after = await repos.products.list();
+    expect(after.filter((i) => i.product.category === from)).toEqual([]);
+    expect(after.filter((i) => i.product.category === "Nueva")).toHaveLength(
+      count,
+    );
+    const log = await repos.activity.list();
+    expect(log).toHaveLength(count);
+    expect(log[0].details).toEqual({ categoryFrom: from, categoryTo: "Nueva" });
+  });
+
+  it("vacía no se permite y la vendedora no puede", async () => {
+    const repos = make();
+    const [{ product }] = await repos.products.list();
+    await expect(
+      repos.products.renameCategory(product.category, "  "),
+    ).rejects.toThrow();
+    repos.setDemoRole("seller");
+    await expect(
+      repos.products.renameCategory(product.category, "X"),
+    ).rejects.toBeInstanceOf(PermissionError);
+  });
+});

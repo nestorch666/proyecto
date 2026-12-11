@@ -134,6 +134,20 @@ export function createSupabaseProductsRepo(): ProductsRepo {
       return variantFromRow(data);
     },
 
+    /** Un solo UPDATE (atómico); RLS exige `can_manage_catalog` y el trigger de 0012 anota cada prenda. */
+    async renameCategory(from, to) {
+      const storeId = await getActiveStoreId();
+      const category = ProductSchema.shape.category.parse(to);
+      const { data, error } = await getSupabase()
+        .from("products")
+        .update({ category })
+        .eq("store_id", storeId)
+        .eq("category", from)
+        .select("id");
+      if (error) throw error;
+      return { updated: data.length };
+    },
+
     /** Una sola RPC (una transacción): si algo falla no entra nada. */
     async importCatalog(plan) {
       const storeId = await getActiveStoreId();

@@ -1,7 +1,11 @@
 import { BottomSheet } from "../../../components/ui/BottomSheet";
 import { Button } from "../../../components/ui/Button";
 import { Chip } from "../../../components/ui/Chip";
-import type { CatalogFilters as Filters } from "../logic";
+import {
+  CATALOG_STATUS_LABELS,
+  CATALOG_STATUSES,
+  type CatalogFilters as Filters,
+} from "../logic";
 
 type Props = {
   open: boolean;
@@ -10,6 +14,8 @@ type Props = {
   onChange: (patch: Partial<Filters>) => void;
   categories: string[];
   colors: string[];
+  /** 11.4: filtro por estado (ocultas, sin foto…) para quien administra el catálogo. */
+  showStatus?: boolean;
 };
 
 function Group({
@@ -47,10 +53,27 @@ export function CatalogFilters({
   onChange,
   categories,
   colors,
+  showStatus = false,
 }: Props) {
   return (
     <BottomSheet open={open} onClose={onClose} title="Filtros">
       <div className="space-y-5 pb-2">
+        {showStatus && (
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-semibold">Estado</legend>
+            <div className="flex flex-wrap gap-2">
+              {(["", ...CATALOG_STATUSES] as const).map((s) => (
+                <Chip
+                  key={s || "published"}
+                  selected={filters.status === s}
+                  onClick={() => onChange({ status: s })}
+                >
+                  {CATALOG_STATUS_LABELS[s]}
+                </Chip>
+              ))}
+            </div>
+          </fieldset>
+        )}
         <Group
           label="Categoría"
           options={categories}
@@ -67,7 +90,7 @@ export function CatalogFilters({
           <Button
             variant="secondary"
             fullWidth
-            onClick={() => onChange({ category: "", color: "" })}
+            onClick={() => onChange({ category: "", color: "", status: "" })}
           >
             Limpiar
           </Button>

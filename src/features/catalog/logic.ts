@@ -6,6 +6,28 @@ import {
   type Variant,
 } from "../../domain/schemas";
 
+/**
+ * Estado de la prenda (11.4, solo quien administra el catálogo). "" = publicadas (lo que
+ * ve todo el mundo); el resto son vistas de trabajo.
+ */
+export const CATALOG_STATUSES = ["hidden", "no_photo", "out", "low"] as const;
+export type CatalogStatus = "" | (typeof CATALOG_STATUSES)[number];
+
+export const CATALOG_STATUS_LABELS: Record<CatalogStatus, string> = {
+  "": "Publicadas",
+  hidden: "Ocultas",
+  no_photo: "Sin foto",
+  out: "Agotadas",
+  low: "Stock bajo",
+};
+
+/** `?estado=` de la URL → estado válido (lo desconocido = publicadas). */
+export function parseCatalogStatus(value: string | null): CatalogStatus {
+  return (CATALOG_STATUSES as readonly string[]).includes(value ?? "")
+    ? (value as CatalogStatus)
+    : "";
+}
+
 export type CatalogFilters = {
   query: string;
   /** Talla; "" = todas. */
@@ -15,6 +37,8 @@ export type CatalogFilters = {
   /** Color; "" = todos. */
   color: string;
   onlyInStock: boolean;
+  /** "" = publicadas. */
+  status: CatalogStatus;
 };
 
 export const EMPTY_FILTERS: CatalogFilters = {
@@ -23,6 +47,7 @@ export const EMPTY_FILTERS: CatalogFilters = {
   category: "",
   color: "",
   onlyInStock: false,
+  status: "",
 };
 
 export type StockLevel = "out" | "last" | "low" | "ok";
@@ -105,8 +130,19 @@ export function filterProducts(
   f: CatalogFilters,
 ): ProductWithVariants[] {
   const q = normalizeText(f.query);
-  return items.filter(({ product, variants }) => {
-    if (!product.active) return false;
+  return items.filter((item) => {
+    const { product, variants } = item;
+    if (f.status === "hidden" ? product.active : !product.active) return false;
+    if (f.status === "no_photo" && product.photoUrl) return false;
+    if (f.status === "out" && summarizeProduct(item).level !== "out") {
+      return false;
+    }
+    if (
+      f.status === "low" &&
+      !["last", "low"].includes(summarizeProduct(item).level)
+    ) {
+      return false;
+    }
     if (
       q &&
       !normalizeText(product.name).includes(q) &&
@@ -129,14 +165,19 @@ export function filterProducts(
   });
 }
 
-/** Cantidad de filtros activos en el sheet (categoría y color). */
+/** Cantidad de filtros activos en el sheet (categoría, color y estado). */
 export function sheetFilterCount(f: CatalogFilters): number {
-  return (f.category ? 1 : 0) + (f.color ? 1 : 0);
+  return (f.category ? 1 : 0) + (f.color ? 1 : 0) + (f.status ? 1 : 0);
 }
 
 export function hasActiveFilters(f: CatalogFilters): boolean {
   return Boolean(
-    f.query.trim() || f.size || f.category || f.color || f.onlyInStock,
+    f.query.trim() ||
+      f.size ||
+      f.category ||
+      f.color ||
+      f.onlyInStock ||
+      f.status,
   );
 }
 

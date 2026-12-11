@@ -61,3 +61,13 @@ export function useSaveProduct() {
     },
   });
 }
+
+/** 11.4: renombrar (o juntar) una categoría en todas sus prendas. */
+export function useRenameCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ from, to }: { from: string; to: string }) =>
+      getRepositories().products.renameCategory(from, to),
+    onSuccess: () => qc.invalidateQueries({ queryKey: productKeys.all }),
+  });
+}
