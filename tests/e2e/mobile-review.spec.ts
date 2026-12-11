@@ -187,3 +187,19 @@ test("móvil · hojas inferiores (consulta, cliente, guardar, abono)", async ({
 
   expect(errors).toEqual([]);
 });
+
+test("móvil · acceso suspendido (11.3)", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/admin/usuarios");
+  await page
+    .getByRole("button", { name: "Administrar acceso de ventas@demo.local" })
+    .click();
+  await page.getByRole("button", { name: "Suspender acceso" }).click();
+  await expect(page.getByText("Acceso suspendido").first()).toBeVisible();
+  await page.getByLabel("Entrar como (demo)").selectOption("seller");
+  await expect(
+    page.getByRole("heading", { name: "Acceso suspendido" }),
+  ).toBeVisible();
+  await audit(page);
+  expect(errors).toEqual([]);
+});

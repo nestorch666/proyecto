@@ -124,6 +124,22 @@ como ajuste), cancélalo (el stock vuelve) y abre el catálogo público en una p
 devuelve `apply_stock` e `import_catalog` a su versión anterior; la tabla y lo ya anotado se quedan
 (probado en PostgreSQL 16). Si hubiera algo peor, restaura el respaldo.
 
+### 1.3 Orden para salir con la Etapa 5 (personal y panel)
+
+1. Respaldo de hoy (§1.1, paso 1).
+2. 0010 → 0011 → verificar (§1.1).
+3. 0012 → verificar (§1.2).
+4. **Después**, desplegar el código (merge a `main`; Vercel despliega). El código nuevo necesita
+   0011 (`my_access`); el código anterior funciona con 0010–0012 aplicadas, así que aplicar primero
+   no rompe nada mientras tanto.
+5. Pruebas de humo contra producción (`docs/operacion.md` §4: ahora también comprueban que sin
+   sesión no se leen personal, invitaciones ni historial, y que las funciones del personal piden
+   sesión) y la prueba manual con tres cuentas (`docs/operacion.md` §12).
+
+Si algo falla después del paso 4: volver al despliegue anterior en Vercel (`docs/operacion.md` §6);
+las migraciones pueden quedarse. Solo si el problema es de la base: `rollback/0012_…_down.sql` y
+luego `rollback/0011_…_down.sql` (en ese orden).
+
 ## 2. Correo con código de 6 dígitos
 
 La app pide un **código**, no un enlace. Por defecto Supabase envía solo un enlace, así que
