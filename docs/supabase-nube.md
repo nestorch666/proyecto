@@ -20,6 +20,7 @@ el contenido de estos archivos (si ya corriste las anteriores, pega solo las que
 | 9 | `0009_public_catalog.sql` | Catálogo público, parte 2: funciones abiertas al público `public_catalog` y `submit_catalog_request`, límites anti-spam, `mark_order_seen` y `set_order_customer` (9.5) |
 | 10 | `0010_member_roles.sql` | Personal, parte 1: rol `catalog_manager` (administradora de catálogo) (11.1) |
 | 11 | `0011_staff_access.sql` | Personal, parte 2: estados (activa/suspendida), invitaciones, permisos por rol y funciones del personal; siempre una dueña activa (11.1). Ver §1.1 |
+| 12 | `0012_activity_log.sql` | Historial de actividad: tabla `activity_log` (solo la dueña la lee) y triggers que anotan cambios de catálogo, fotos, stock manual, ajustes y personal (11.2). Ver §1.2 |
 
 **0008 y 0009 se ejecutan en consultas separadas** (Postgres no deja usar un valor de enum recién
 agregado en la misma transacción). Al correr 0009 el editor avisa de una "operación destructiva"
@@ -88,6 +89,40 @@ update public.store_members set role = 'catalog_manager' where email = 'correo@e
 **Si algo sale mal:** pega `supabase/rollback/0011_staff_access_down.sql` (vuelve los permisos a
 como estaban, sin borrar datos; probado en PostgreSQL 16) y avisa del error. Si hubiera algo peor,
 restaura el respaldo del paso 1.
+
+### 1.2 Aplicar 0012 en producción (Fase 11.2)
+
+Requisito: 0010 y 0011 ya aplicadas (§1.1). 0012 **no borra ni cambia datos**: crea la tabla del
+historial, sus triggers y reemplaza dos funciones por versiones equivalentes que además anotan
+(`apply_stock`, que mueve stock de los pedidos, e `import_catalog`). Quien usa la app no nota
+nada; el historial empieza vacío y se llena desde ese momento (no hay historial hacia atrás).
+
+**Antes (respaldo)**: el mismo respaldo de §1.1, paso 1 (Backups de hoy o `pg_dump` con fecha).
+Comprueba que no esté aplicada todavía:
+
+```sql
+select to_regclass('public.activity_log') is not null as ya_aplicada;   -- debe decir false
+select exists (select 1 from pg_type where typname = 'member_status') as tiene_0011; -- debe decir true
+```
+
+**Aplicar**: New query → pega `0012_activity_log.sql` completo → Run → "Success". (Puede salir el
+aviso de "operación destructiva" por los `revoke`: es esperado.)
+
+**Verificar** (las consultas están comentadas al final de 0012)
+
+| Consulta | Resultado esperado |
+|---|---|
+| `select count(*) from public.activity_log;` | `0` |
+| `select has_table_privilege('authenticated', 'public.activity_log', 'INSERT, UPDATE, DELETE');` | `false` |
+| funciones que ejecuta `anon` (consulta 4 de 0011) | sigue siendo **exactamente** `public_catalog` y `submit_catalog_request` |
+| cambia el precio de una prenda en la app y luego `select action, actor_email from public.activity_log order by id desc limit 5;` | `product.price_changed` con tu correo |
+
+Después: cotiza y aparta un pedido (el stock baja como antes y **no** aparece en el historial
+como ajuste), cancélalo (el stock vuelve) y abre el catálogo público en una pestaña privada.
+
+**Si algo sale mal:** pega `supabase/rollback/0012_activity_log_down.sql`. Quita los triggers y
+devuelve `apply_stock` e `import_catalog` a su versión anterior; la tabla y lo ya anotado se quedan
+(probado en PostgreSQL 16). Si hubiera algo peor, restaura el respaldo.
 
 ## 2. Correo con código de 6 dígitos
 

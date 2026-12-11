@@ -53,7 +53,7 @@ const TABLES = [
 ] as const;
 
 /** Tablas del personal (Etapa 5): no son del dominio de negocio pero sí de la tienda. */
-const STAFF_TABLES = ["store_invitations"] as const;
+const STAFF_TABLES = ["store_invitations", "activity_log"] as const;
 
 const snakeToCamel = (s: string) =>
   s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
@@ -427,6 +427,43 @@ describe("11.1 · personal autorizado (0010 y 0011)", () => {
     ];
     for (const f of fns) {
       expect(sql).toMatch(new RegExp(`create function public\\.${f}\\(`));
+    }
+  });
+});
+
+describe("11.2 · historial de actividad (0012)", () => {
+  it("activity_log: RLS, solo la dueña lee y el cliente no escribe", () => {
+    expect(sql).toContain(
+      "alter table public.activity_log enable row level security;",
+    );
+    expect(sql).toContain(
+      "revoke all on table public.activity_log from anon, authenticated;",
+    );
+    expect(sql).toContain(
+      "grant select on table public.activity_log to authenticated;",
+    );
+    expect(sql).toMatch(
+      /create policy activity_log_select_owner on public\.activity_log\s+for select to authenticated\s+using \(public\.is_store_owner\(store_id\)\)/,
+    );
+    const cols = columnsOf("activity_log");
+    for (const c of ["actor_id", "actor_email", "action", "details"]) {
+      expect(cols).toContain(c);
+    }
+  });
+
+  it("triggers en prendas, variantes, ajustes y personal", () => {
+    for (const t of [
+      "products",
+      "variants",
+      "settings",
+      "store_members",
+      "store_invitations",
+    ]) {
+      expect(sql).toMatch(
+        new RegExp(
+          `create trigger ${t}_log_activity after [a-z ]+ on public\\.${t}`,
+        ),
+      );
     }
   });
 });

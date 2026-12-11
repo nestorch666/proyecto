@@ -71,7 +71,7 @@ select is(
 select is(
   (select count(*)::int from (select tablename from pg_policies where schemaname = 'public'
     group by tablename having bool_or(cmd = 'SELECT')) t),
-  10, 'las 10 tablas tienen política de lectura (incluye store_invitations, 11.1)');
+  11, 'las 11 tablas tienen política de lectura (incluye store_invitations 11.1 y activity_log 11.2)');
 select is(
   (select count(*)::int from pg_policies where schemaname = 'public'
     and (roles <> '{authenticated}'::name[])),

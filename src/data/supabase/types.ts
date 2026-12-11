@@ -34,6 +34,54 @@ export type Database = {
   };
   public: {
     Tables: {
+      activity_log: {
+        Row: {
+          action: string;
+          actor_email: string | null;
+          actor_id: string | null;
+          created_at: string;
+          details: Json;
+          entity_id: string | null;
+          entity_type: string;
+          id: number;
+          store_id: string;
+          summary: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          actor_email?: string | null;
+          actor_id?: string | null;
+          created_at?: string;
+          details?: Json;
+          entity_id?: string | null;
+          entity_type: string;
+          id?: number;
+          store_id: string;
+          summary?: string | null;
+        };
+        Update: {
+          action?: string;
+          actor_email?: string | null;
+          actor_id?: string | null;
+          created_at?: string;
+          details?: Json;
+          entity_id?: string | null;
+          entity_type?: string;
+          id?: number;
+          store_id?: string;
+          summary?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "activity_log_store_id_fkey";
+            columns: ["store_id"];
+            isOneToOne: false;
+            referencedRelation: "stores";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       customers: {
         Row: {
           created_at: string;
