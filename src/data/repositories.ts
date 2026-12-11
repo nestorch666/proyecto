@@ -15,6 +15,14 @@ import type {
   StoreSettings,
   Variant,
 } from "../domain/schemas";
+import type {
+  Access,
+  ActivityEntry,
+  ActivityFilter,
+  AssignableRole,
+  Invitation,
+  StaffMember,
+} from "../domain/staff";
 
 /** Contrato único de datos: lo implementan el mock (Etapa 1) y Supabase (Etapa 2). */
 
@@ -139,6 +147,38 @@ export interface PublicCatalogRepo {
   submitRequest(slug: string, request: CatalogRequest): Promise<CatalogReceipt>;
 }
 
+/**
+ * Personal de la tienda (11.3). Solo la dueña administra (`PermissionError` si no);
+ * `myAccess` y `acceptInvitation` los usa cualquier persona con sesión.
+ */
+export interface StaffRepo {
+  /** Estado de acceso de la persona con sesión (activa, suspendida, invitada o sin tienda). */
+  myAccess(): Promise<Access>;
+  /**
+   * Acepta la invitación pendiente de SU correo confirmado (nunca uno que mande la app).
+   * `StaffError("already_has_store")` si ya pertenece a otra tienda.
+   */
+  acceptInvitation(): Promise<void>;
+  /** Personas de la tienda: dueñas primero, luego por fecha de alta. */
+  listMembers(): Promise<StaffMember[]>;
+  /** Invitaciones pendientes, más recientes primero. */
+  listInvitations(): Promise<Invitation[]>;
+  /** Registra (o actualiza el rol de) una invitación. `StaffError("already_member")`. */
+  invite(email: string, role: AssignableRole): Promise<void>;
+  revokeInvitation(invitationId: string): Promise<void>;
+  /** Nunca sobre sí misma ni sobre una dueña (`StaffError`). */
+  setRole(userId: string, role: AssignableRole): Promise<void>;
+  suspend(userId: string): Promise<void>;
+  reactivate(userId: string): Promise<void>;
+  remove(userId: string): Promise<void>;
+}
+
+/** Historial de actividad (11.2): solo lectura y solo para la dueña. */
+export interface ActivityRepo {
+  /** Más recientes primero. */
+  list(filter?: ActivityFilter): Promise<ActivityEntry[]>;
+}
+
 export type Repositories = {
   products: ProductsRepo;
   customers: CustomersRepo;
@@ -146,6 +186,8 @@ export type Repositories = {
   settings: SettingsRepo;
   metrics: MetricsRepo;
   publicCatalog: PublicCatalogRepo;
+  staff: StaffRepo;
+  activity: ActivityRepo;
 };
 
 // ------------------------------------------------------------------ Errores
@@ -202,5 +244,40 @@ export class InvalidPaymentError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "InvalidPaymentError";
+  }
+}
+
+/** La persona no tiene permiso para esa acción (o su acceso está suspendido). */
+export class PermissionError extends Error {
+  constructor() {
+    super("No tienes permiso para hacer esto");
+    this.name = "PermissionError";
+  }
+}
+
+export type StaffErrorCode =
+  | "already_member"
+  | "already_has_store"
+  | "last_owner"
+  | "cannot_change_self"
+  | "cannot_change_owner"
+  | "invalid_email"
+  | "not_found";
+
+const STAFF_ERROR_MESSAGES: Record<StaffErrorCode, string> = {
+  already_member: "Ese correo ya es parte de la tienda",
+  already_has_store: "Esta cuenta ya pertenece a otra tienda",
+  last_owner: "La tienda debe tener al menos una dueña activa",
+  cannot_change_self: "No puedes cambiar tu propio acceso",
+  cannot_change_owner: "El acceso de una dueña no se cambia desde aquí",
+  invalid_email: "Revisa el correo",
+  not_found: "Esa persona ya no está en la tienda",
+};
+
+/** Regla del personal que impidió la acción (mismos códigos que la base). */
+export class StaffError extends Error {
+  constructor(readonly code: StaffErrorCode) {
+    super(STAFF_ERROR_MESSAGES[code]);
+    this.name = "StaffError";
   }
 }

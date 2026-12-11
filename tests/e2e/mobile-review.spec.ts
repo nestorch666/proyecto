@@ -82,7 +82,10 @@ for (const screen of SCREENS) {
   test(`móvil · ${screen.name}`, async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto(screen.path);
-    await expect(page.getByText(screen.ready).first()).toBeVisible();
+    // Solo texto visible: el selector de rol del demo tiene "Administra catálogo".
+    await expect(
+      page.getByText(screen.ready).filter({ visible: true }).first(),
+    ).toBeVisible();
     await page.waitForLoadState("networkidle");
     await audit(page);
 

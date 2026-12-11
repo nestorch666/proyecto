@@ -1,21 +1,18 @@
 import type { Session } from "@supabase/supabase-js";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import type { MemberRole } from "../../domain/staff";
 import { getSupabase } from "../../lib/supabase";
 import { deviceTimezone, normalizeEmail } from "./logic";
 
 /** Error con el formato de Supabase (Auth o PostgREST) para traducirlo en la UI. */
 export type ApiError = { message?: string; status?: number; code?: string };
 
-export const authKeys = {
-  myStore: (userId: string | undefined) => ["my-store", userId] as const,
-};
-
 export type ActiveStore = {
   storeId: string;
   storeName: string;
   /** 11.1: roles fijos (owner, catalog_manager, seller); permisos en la base. */
-  role: "owner" | "catalog_manager" | "seller";
+  role: MemberRole;
 };
 
 /** Sesión actual (`undefined` mientras se lee del dispositivo). */
@@ -36,35 +33,6 @@ export function useSession(): Session | null | undefined {
     };
   }, []);
   return session;
-}
-
-/** Tienda de la persona con sesión; `null` si aún no creó la suya (onboarding). */
-export function useMyStore(userId: string | undefined) {
-  return useQuery({
-    queryKey: authKeys.myStore(userId),
-    enabled: userId !== undefined,
-    queryFn: async (): Promise<ActiveStore | null> => {
-      const sb = getSupabase();
-      const member = await sb
-        .from("store_members")
-        .select("store_id, role")
-        .limit(1)
-        .maybeSingle();
-      if (member.error) throw member.error;
-      if (!member.data) return null;
-      const settings = await sb
-        .from("settings")
-        .select("store_name")
-        .eq("store_id", member.data.store_id)
-        .single();
-      if (settings.error) throw settings.error;
-      return {
-        storeId: member.data.store_id,
-        storeName: settings.data.store_name,
-        role: member.data.role,
-      };
-    },
-  });
 }
 
 /** Envía el código de 6 dígitos al correo (crea la cuenta si no existe). */
@@ -93,7 +61,7 @@ export function useVerifyOtp() {
   });
 }
 
-export function useCreateStore(userId: string | undefined) {
+export function useCreateStore() {
   const qc = useQueryClient();
   return useMutation<
     string,
@@ -110,8 +78,8 @@ export function useCreateStore(userId: string | undefined) {
       if (error) throw error;
       return data;
     },
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: authKeys.myStore(userId) }),
+    // El acceso pasa de "sin tienda" a "activa" (ver `useAccess`).
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["access"] }),
   });
 }
 

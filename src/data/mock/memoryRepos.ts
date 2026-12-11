@@ -1,6 +1,12 @@
 import { z } from "zod";
+import {
+  productActivity,
+  settingsActivity,
+  variantActivity,
+} from "../../domain/activity";
 import { computeDashboard } from "../../domain/metrics";
 import { planTransition } from "../../domain/orderStatus";
+import type { Permission } from "../../domain/permissions";
 import {
   computePricing,
   isWholesaleApplicable,
@@ -36,6 +42,7 @@ import {
   type Repositories,
 } from "../repositories";
 import { createSeed, type SeedData } from "./seed";
+import { createMemoryStaff, type DemoRole } from "./staffMemory";
 
 export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -54,9 +61,33 @@ export type MemoryReposOptions = {
 };
 
 export type MemoryRepos = Repositories & {
-  /** Restaura los datos iniciales de la tarea 1.3 y los persiste. */
+  /** Restaura los datos iniciales de la tarea 1.3 (y el personal del demo) y los persiste. */
   reset(): Promise<void>;
+  /** Solo demo: con qué rol se "entra" (una cuenta de demo por rol). */
+  setDemoRole(role: DemoRole): void;
+  demoRole(): DemoRole;
 };
+
+/**
+ * Permiso que exige cada método (el resto: ser persona activa de la tienda). Igual que
+ * las políticas RLS de 0011: catálogo para owner/catalog_manager, ajustes solo owner.
+ */
+type Guard = Permission | "member";
+function guarded<T extends object>(
+  repo: T,
+  ensure: (p?: Permission) => void,
+  rules: Partial<Record<keyof T, Guard>> = {},
+): T {
+  const out: Record<string, unknown> = {};
+  for (const [name, fn] of Object.entries(repo)) {
+    const rule: Guard = rules[name as keyof T] ?? "member";
+    out[name] = async (...args: unknown[]) => {
+      ensure(rule === "member" ? undefined : rule);
+      return (fn as (...a: unknown[]) => unknown)(...args);
+    };
+  }
+  return out as T;
+}
 
 const PersistedSchema = z.object({
   version: z.literal(1),
@@ -106,6 +137,13 @@ export function createMemoryRepos(
   }
 
   let state: SeedData = load();
+  const staff = createMemoryStaff({
+    storage,
+    now,
+    newId,
+    sleep: () => sleep(latency),
+    storeName: () => state.settings.storeName,
+  });
 
   function persist(): void {
     try {
@@ -168,15 +206,24 @@ export function createMemoryRepos(
         const variants: Variant[] = input.variants.map((v) =>
           VariantSchema.parse({ ...v, productId: product.id }),
         );
+        const before = state.products.find((p) => p.id === product.id);
+        const drafts = productActivity(before, product);
+        for (const v of variants) {
+          const old = state.variants.find((x) => x.id === v.id);
+          drafts.push(...variantActivity(old, v, product.name));
+        }
         upsert(state.products, product);
         for (const v of variants) upsert(state.variants, v);
+        staff.log(drafts);
         return { product, variants: variantsOf(product.id) };
       }),
     updateStock: (variantId, stock) =>
       write(() => {
         const variant = find(state.variants, variantId, "Variante");
         const next = VariantSchema.parse({ ...variant, stock });
+        const product = find(state.products, variant.productId, "Producto");
         upsert(state.variants, next);
+        staff.log(variantActivity(variant, next, product.name));
         return next;
       }),
     importCatalog: (plan) =>
@@ -209,7 +256,21 @@ export function createMemoryRepos(
         }
         state.products.push(...created);
         state.variants.push(...addedVariants);
-        return { products: created.length, variants: addedVariants.length };
+        const result = {
+          products: created.length,
+          variants: addedVariants.length,
+        };
+        // Una sola entrada por importación (como import_catalog en 0012).
+        staff.log([
+          {
+            action: "catalog.imported",
+            entityType: "catalog",
+            entityId: null,
+            summary: null,
+            details: result,
+          },
+        ]);
+        return result;
       }),
   };
 
@@ -478,10 +539,12 @@ export function createMemoryRepos(
     get: () => read(() => state.settings),
     update: (patch) =>
       write(() => {
+        const before = state.settings;
         state.settings = StoreSettingsSchema.parse({
           ...state.settings,
           ...patch,
         });
+        staff.log(settingsActivity(before, state.settings, "demo"));
         return state.settings;
       }),
   };
@@ -617,16 +680,27 @@ export function createMemoryRepos(
       }),
   };
 
+  const ensure = staff.ensure;
   return {
-    products,
-    customers,
-    orders,
-    settings,
-    metrics,
+    products: guarded(products, ensure, {
+      save: "catalog.manage",
+      updateStock: "catalog.manage",
+      importCatalog: "catalog.manage",
+    }),
+    customers: guarded(customers, ensure),
+    orders: guarded(orders, ensure),
+    settings: guarded(settings, ensure, { update: "settings.manage" }),
+    metrics: guarded(metrics, ensure),
+    // Sin sesión: el catálogo público no pasa por permisos.
     publicCatalog,
+    staff: staff.staff,
+    activity: staff.activity,
+    setDemoRole: staff.setDemoRole,
+    demoRole: staff.demoRole,
     reset: async () => {
       await sleep(latency);
       state = seedFactory(now());
+      staff.reset();
       persist();
     },
   };
