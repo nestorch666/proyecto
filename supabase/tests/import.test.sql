@@ -108,8 +108,10 @@ select is(
 select is(
   pg_temp.err($q$select public.import_catalog('51000000-0000-0000-0000-000000000001',
     '[{"id":"a1000000-0000-0000-0000-0000000000b1","name":"Fantasma","category":"X","price":100,"active":true}]'::jsonb,
-    '[{"id":"b1000000-0000-0000-0000-0000000000b1","productId":"a1000000-0000-0000-0000-0000000000b1","size":"M","color":"A","stock":-1}]'::jsonb)$q$),
-  'new row for relation "variants" violates check constraint "variants_stock_check"',
+    '[{"id":"b1000000-0000-0000-0000-0000000000b1","productId":"a1000000-0000-0000-0000-0000000000b1","size":"M","color":"A","stock":-1}]'::jsonb)$q$)
+    -- 11.2: import_catalog es SECURITY DEFINER y el error trae además la fila rechazada.
+    like 'new row for relation "variants" violates check constraint "variants_stock_check"%',
+  true,
   'catálogo: una variante inválida cancela el archivo');
 select is((select count(*)::int from public.products where name = 'Fantasma'), 0,
   'catálogo: todo o nada, el producto tampoco entró');

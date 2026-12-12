@@ -93,6 +93,10 @@ test.describe("Supabase", () => {
       "customers",
       "orders",
       "payments",
+      // Etapa 5 (0011/0012): personal, invitaciones e historial.
+      "store_members",
+      "store_invitations",
+      "activity_log",
     ]) {
       const res = await request.get(
         `${supabaseUrl}/rest/v1/${table}?select=id`,
@@ -152,6 +156,22 @@ test.describe("Supabase", () => {
       ["set_order_customer", { p_order_id: zero, p_customer_id: zero }],
       ["create_order", { p_store_id: zero, p_input: {} }],
       ["transition_order", { p_order_id: zero, p_to: "reserved" }],
+      // Etapa 5: funciones del personal (solo con sesión).
+      ["my_access", {}],
+      ["accept_invitation", {}],
+      [
+        "invite_member",
+        { p_store_id: zero, p_email: "x@x.dev", p_role: "seller" },
+      ],
+      ["revoke_invitation", { p_invitation_id: zero }],
+      [
+        "set_member_role",
+        { p_store_id: zero, p_user_id: zero, p_role: "seller" },
+      ],
+      ["suspend_member", { p_store_id: zero, p_user_id: zero }],
+      ["reactivate_member", { p_store_id: zero, p_user_id: zero }],
+      ["remove_member", { p_store_id: zero, p_user_id: zero }],
+      ["import_catalog", { p_store_id: zero, p_products: [], p_variants: [] }],
     ] as const) {
       const res = await call(fn, data);
       expect([401, 403], fn).toContain(res.status());

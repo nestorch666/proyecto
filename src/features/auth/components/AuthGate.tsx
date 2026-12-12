@@ -1,8 +1,15 @@
+import { type ReactNode, useEffect, useRef } from "react";
 import { Navigate, Outlet } from "react-router";
+import { Button } from "../../../components/ui/Button";
 import { Skeleton } from "../../../components/ui/Skeleton";
+import { StaffError } from "../../../data";
+import { MEMBER_ROLE_LABELS } from "../../../domain/labels";
+import type { Access } from "../../../domain/staff";
 import { authEnabled } from "../../../lib/supabase";
+import { useAcceptInvitation, useAccess, useDemoRole } from "../../staff/hooks";
 import { ActiveStoreContext } from "../activeStore";
-import { useMyStore, useSession } from "../hooks";
+import { useSession, useSignOut } from "../hooks";
+import { AuthLayout } from "./AuthLayout";
 
 function GateSkeleton() {
   return (
@@ -14,40 +21,145 @@ function GateSkeleton() {
 }
 
 /**
- * Rutas protegidas. En modo mock (demo) deja pasar siempre; en modo Supabase exige
- * sesión (→ /acceso) y tienda creada (→ /bienvenida).
+ * Rutas protegidas. En modo Supabase exige sesión (→ /acceso). En ambos modos pregunta
+ * el acceso de la persona (`myAccess`): activa → pasa con su rol; invitada → acepta la
+ * invitación; suspendida → pantalla de acceso suspendido; sin tienda → /bienvenida
+ * (Supabase) o pantalla de demo.
  */
 export function AuthGate() {
-  if (!authEnabled) return <Outlet />;
+  if (!authEnabled) return <AccessGate who="demo" />;
   return <SupabaseGate />;
 }
 
 function SupabaseGate() {
   const session = useSession();
-  const store = useMyStore(session?.user.id);
-
   if (session === undefined) return <GateSkeleton />;
   if (session === null) return <Navigate to="/acceso" replace />;
-  if (store.isPending) return <GateSkeleton />;
-  if (store.isError) {
+  return <AccessGate who={session.user.id} />;
+}
+
+function AccessGate({ who }: { who: string }) {
+  const access = useAccess(who);
+  if (access.isPending) return <GateSkeleton />;
+  if (access.isError) {
     return (
       <div className="mx-auto min-h-dvh max-w-md bg-white p-6 text-center">
         <p className="text-neutral-700">No se pudo cargar tu tienda.</p>
-        <button
-          type="button"
-          className="mt-4 min-h-12 rounded-xl bg-pink-600 px-5 font-semibold text-white"
-          onClick={() => store.refetch()}
-        >
+        <Button className="mt-4" onClick={() => access.refetch()}>
           Reintentar
-        </button>
+        </Button>
       </div>
     );
   }
-  if (store.data === null) return <Navigate to="/bienvenida" replace />;
+  const a = access.data;
+  switch (a.status) {
+    case "active":
+      return (
+        <ActiveStoreContext.Provider
+          value={{ storeId: a.storeId, storeName: a.storeName, role: a.role }}
+        >
+          <Outlet />
+        </ActiveStoreContext.Provider>
+      );
+    case "invited":
+      return <AcceptInvitation access={a} />;
+    case "suspended":
+      return (
+        <NoAccess
+          title="Acceso suspendido"
+          subtitle={`Tu acceso a ${a.storeName} está suspendido. Pide a la dueña que lo reactive.`}
+        />
+      );
+    case "none":
+      if (authEnabled) return <Navigate to="/bienvenida" replace />;
+      return (
+        <NoAccess
+          title="Sin acceso"
+          subtitle="Esta cuenta de demo ya no es parte de la tienda."
+        />
+      );
+  }
+}
+
+/** Invitación pendiente para el correo confirmado: se acepta sola al entrar. */
+function AcceptInvitation({
+  access,
+}: {
+  access: Extract<Access, { status: "invited" }>;
+}) {
+  const accept = useAcceptInvitation();
+  const started = useRef(false);
+  const { mutate } = accept;
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    mutate();
+  }, [mutate]);
+
+  if (accept.isError) {
+    const message =
+      accept.error instanceof StaffError
+        ? accept.error.message
+        : "No se pudo aceptar la invitación. Intenta de nuevo.";
+    return (
+      <NoAccess title="No pudimos unirte a la tienda" subtitle={message}>
+        <Button fullWidth onClick={() => accept.mutate()}>
+          Reintentar
+        </Button>
+      </NoAccess>
+    );
+  }
   return (
-    <ActiveStoreContext.Provider value={store.data}>
-      <Outlet />
-    </ActiveStoreContext.Provider>
+    <AuthLayout
+      title={`Uniéndote a ${access.storeName}`}
+      subtitle={`Te invitaron como ${MEMBER_ROLE_LABELS[access.role]}. Un momento…`}
+    >
+      <div aria-busy="true">
+        <Skeleton className="h-12 w-full" />
+      </div>
+    </AuthLayout>
+  );
+}
+
+function NoAccess({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  children?: ReactNode;
+}) {
+  return (
+    <AuthLayout title={title} subtitle={subtitle}>
+      <div className="mt-auto flex flex-col gap-3">
+        {children}
+        {authEnabled ? <SignOutAction /> : <BackToOwner />}
+      </div>
+    </AuthLayout>
+  );
+}
+
+function SignOutAction() {
+  const signOut = useSignOut();
+  return (
+    <Button
+      variant="secondary"
+      fullWidth
+      disabled={signOut.isPending}
+      onClick={() => signOut.mutate()}
+    >
+      Cerrar sesión
+    </Button>
+  );
+}
+
+function BackToOwner() {
+  const demo = useDemoRole();
+  return (
+    <Button variant="secondary" fullWidth onClick={() => demo.setRole("owner")}>
+      Volver a entrar como dueña (demo)
+    </Button>
   );
 }
 
@@ -64,12 +176,13 @@ export function GuestGate({
 
 function SupabaseGuest({ need }: { need: "none" | "store" }) {
   const session = useSession();
-  const store = useMyStore(session?.user.id);
+  const access = useAccess(session?.user.id);
   if (session === undefined) return <GateSkeleton />;
   if (session === null) {
     return need === "none" ? <Outlet /> : <Navigate to="/acceso" replace />;
   }
-  if (store.isPending) return <GateSkeleton />;
-  if (store.data) return <Navigate to="/" replace />;
+  if (access.isPending) return <GateSkeleton />;
+  // Activa, suspendida o invitada: lo resuelve AuthGate en "/".
+  if (access.data?.status !== "none") return <Navigate to="/" replace />;
   return need === "store" ? <Outlet /> : <Navigate to="/bienvenida" replace />;
 }

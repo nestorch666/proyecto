@@ -161,14 +161,18 @@ join public.store_members m on m.user_id = u.id
 join public.stores st on st.id = m.store_id
 where u.email = 'correo@ejemplo.com';
 
--- Agregar a una vendedora a la tienda (ella ya debe haber iniciado sesión una vez)
-insert into public.store_members (store_id, user_id, role)
-select '<store_id>', id, 'seller' from auth.users where email = 'vendedora@ejemplo.com';
+-- Desde 0011 (Etapa 5) el personal se administra en la app: Administración → Usuarios y
+-- permisos (§12). Desde aquí solo hace falta para emergencias:
 
--- Quitar el acceso
-delete from public.store_members
-where store_id = '<store_id>'
-  and user_id = (select id from auth.users where email = 'vendedora@ejemplo.com');
+-- Cambiar el rol de alguien (catalog_manager | seller)
+update public.store_members set role = 'catalog_manager' where email = 'persona@ejemplo.com';
+
+-- Suspender / reactivar sin borrar
+update public.store_members set status = 'suspended' where email = 'persona@ejemplo.com';
+update public.store_members set status = 'active' where email = 'persona@ejemplo.com';
+
+-- La base no deja quitar, suspender ni cambiar de rol a la última dueña activa
+-- (error "last_owner"): primero hay que tener otra dueña activa.
 
 -- Zona horaria de la tienda (define "hoy" en el panel y los vencimientos)
 update public.stores set timezone = 'America/Managua' where id = '<store_id>';
@@ -326,3 +330,69 @@ clienta.
 - [ ] Crear un apartado con fecha límite pasada (o esperar a que venza uno) y liberarlo; si tiene
       abono, ver la segunda confirmación y comprobar que el stock sube.
 
+
+## 12. Personal autorizado y panel de administración (Etapa 5, Fase 11)
+
+**Requisito en la nube:** 0010, 0011 y 0012 aplicadas **antes** de desplegar este código
+(`docs/supabase-nube.md` §1.1–§1.3). La app nueva llama a `my_access` al entrar: sin 0011, nadie
+pasa de la pantalla de carga ("No se pudo cargar tu tienda").
+
+**Roles (fijos)**
+
+| Rol en la app | Puede |
+|---|---|
+| Dueña (`owner`) | Todo: catálogo, ventas, clientes, Ajustes (incluido el catálogo público), Usuarios y permisos, Historial |
+| Administra catálogo (`catalog_manager`) | Prendas, fotos, tallas, colores, precios, existencias, publicar/ocultar, categorías, importar catálogo; además vende y atiende clientes. Ve `/admin` sin Ajustes, Usuarios ni Historial |
+| Vendedora (`seller`) | Cotiza, aparta, cobra, entrega, cancela; clientes (también importar). Ve el catálogo y el stock sin editarlos |
+
+La base de datos aplica estos permisos (RLS y funciones); la app solo oculta lo que no se puede usar.
+
+**Invitar a una persona**
+1. Dueña: *Inicio → ícono de Administración → Usuarios y permisos → Invitar persona*.
+2. Escribe su correo y elige el rol → *Invitar*. La app **no envía correo de invitación**: en la
+   hoja "Invitación registrada" toca *WhatsApp* o *Copiar* y mándale el mensaje (dice el link y
+   qué correo usar).
+3. La persona abre el link, escribe **ese mismo correo** y el código de 6 dígitos que le llega.
+   Al entrar queda dentro de la tienda con su rol (no ve la pantalla "Crea tu tienda").
+4. Mientras no entre, la invitación sale en *Invitaciones pendientes*: ahí se puede volver a
+   compartir o *Revocar*. Invitar de nuevo al mismo correo cambia el rol de la invitación.
+
+**Cambiar rol, suspender, quitar.** En *Usuarios y permisos* toca a la persona. *Suspender* le
+corta el acceso en su siguiente acción (ve "Acceso suspendido") sin borrar nada; *Reactivar* lo
+devuelve. *Quitar de la tienda* borra su acceso (lo que hizo queda en el historial); para volver hay
+que invitarla otra vez. A una dueña (ni a ti misma) no se la cambia desde la app.
+
+**Historial.** *Administración → Historial de actividad* (solo dueña): cambios de prendas (alta,
+precio, publicar/ocultar, nombre/categoría, fotos agregadas/cambiadas/quitadas), variantes (alta,
+stock **manual**, precio especial), importaciones (una entrada por archivo), ajustes y catálogo
+público, y personal (invitar, revocar, entrar, rol, suspender, reactivar, quitar). El stock que mueven
+los pedidos **no** aparece (ya está en cada pedido). Lo hecho desde el SQL Editor sale como
+"Sistema". Las fotos se anotan al guardar la prenda.
+
+**Demo (sin Supabase).** En el header hay un selector *Demo: Dueña / Administra catálogo /
+Vendedora* para ver la app con cada rol. Solo existe en modo demo.
+
+**Problemas frecuentes**
+
+| Síntoma | Causa probable | Qué hacer |
+|---|---|---|
+| La persona invitada ve "Crea tu tienda" | Entró con un correo distinto al invitado, o la invitación fue revocada | Revisar el correo exacto en *Invitaciones pendientes*; que cierre sesión y entre con ese correo. **No debe crear tienda**: si la crea, ya no puede unirse (una cuenta = una tienda) |
+| "Esta cuenta ya pertenece a otra tienda" | Ese correo ya creó su tienda o está en otra | Invitar otro correo de la persona, o quitarla de la otra tienda primero |
+| "Ese correo ya es parte de la tienda" | Ya tiene acceso | Buscarla en *Personas con acceso* |
+| Ve "Acceso suspendido" | La dueña la suspendió | Dueña: *Usuarios y permisos → Reactivar acceso* |
+| Ve "No tienes permiso para ver esto" | Su rol no incluye esa pantalla | Es lo esperado; si debe usarla, cambiarle el rol |
+| "La tienda debe tener al menos una dueña activa" (SQL) | Se intentó quitar/suspender a la última dueña | Primero dar rol de dueña a otra persona (SQL §8) |
+| No se puede abrir *Ajustes* con una cuenta que antes podía | Desde 0011 Ajustes es solo de la dueña | Hacerlo con la cuenta de la dueña |
+| Inicio se queda en "No se pudo cargar tu tienda" | Falta 0011 en la nube | Aplicar §1.1 de `docs/supabase-nube.md` |
+| El historial está vacío | Falta 0012, o aún no hubo cambios después de aplicarla (no hay historial hacia atrás) | §1.2 de `docs/supabase-nube.md` |
+
+**Prueba manual con tres cuentas (después de aplicar 0010–0012 y desplegar)**
+- [ ] Dueña: invitar un correo tuyo de prueba como *Administra catálogo* y otro como *Vendedora*.
+- [ ] Entrar con cada uno (ventana privada): quedan dentro de la tienda, sin "Crea tu tienda".
+- [ ] Vendedora: no ve Ajustes ni Administración; en una prenda no hay lápiz ni interruptor y el
+      stock no se toca; sí cotiza y aparta. Abrir `/ajustes` a mano → "No tienes permiso".
+- [ ] Administra catálogo: crea una prenda con foto, cambia stock y la oculta; `/ajustes` → sin permiso.
+- [ ] Dueña: en *Historial* aparecen esos cambios con el correo de quien los hizo; apartar un pedido
+      no agrega "Ajustó el stock".
+- [ ] Dueña: suspender a la vendedora → ella ve "Acceso suspendido"; reactivar → vuelve a entrar.
+- [ ] El catálogo público (`/c/<link>`) se ve igual que antes.

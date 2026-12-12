@@ -47,6 +47,7 @@ src/
     supabase/           # (Etapa 2) misma interfaz contra Supabase
   features/
     catalog/  customers/  quote/  orders/  dashboard/  settings/
+    auth/  staff/ (personal, permisos, historial)  admin/ (panel /admin)  publicCatalog/
       pages/            # pantallas (una por ruta)
       components/       # componentes del módulo
       hooks.ts          # hooks de React Query del módulo (useProducts, useUpdateStock…)

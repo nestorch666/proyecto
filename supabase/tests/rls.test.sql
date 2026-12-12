@@ -3,7 +3,7 @@
 -- (rol `authenticated` + `request.jwt.claims`), no como superusuario.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(69);
+select plan(72);
 
 -- ------------------------------------------------------------------ Fixtures
 -- Tiendas: S1 (dueño A, vendedora C) y S2 (dueño B). D no pertenece a ninguna.
@@ -71,7 +71,7 @@ select is(
 select is(
   (select count(*)::int from (select tablename from pg_policies where schemaname = 'public'
     group by tablename having bool_or(cmd = 'SELECT')) t),
-  9, 'las 9 tablas tienen política de lectura');
+  11, 'las 11 tablas tienen política de lectura (incluye store_invitations 11.1 y activity_log 11.2)');
 select is(
   (select count(*)::int from pg_policies where schemaname = 'public'
     and (roles <> '{authenticated}'::name[])),
@@ -177,34 +177,40 @@ select is(pg_temp.affected($$update public.stores set timezone = 'America/Mexico
   1::bigint, 'A (dueño) cambia la zona horaria de S1');
 select is(pg_temp.affected($$update public.settings set store_name = 'Mi Tienda' where store_id = '51000000-0000-0000-0000-000000000001'$$),
   1::bigint, 'A edita los ajustes de S1');
-select lives_ok(
+-- 11.1: el personal ya NO se escribe directo; solo con invite_member/set_member_role/...
+select throws_ok(
   $$insert into public.store_members (store_id, user_id, role) values ('51000000-0000-0000-0000-000000000001', 'dddddddd-0000-0000-0000-00000000000d', 'seller')$$,
-  'A (dueño) agrega a D como vendedor de S1');
-select is(pg_temp.affected($$update public.store_members set role = 'owner' where user_id = 'dddddddd-0000-0000-0000-00000000000d'$$),
-  1::bigint, 'A (dueño) cambia el rol de un miembro');
-select is(pg_temp.affected($$delete from public.store_members where user_id = 'dddddddd-0000-0000-0000-00000000000d'$$),
-  1::bigint, 'A (dueño) quita a un miembro');
+  '42501', null, 'A (dueño) no inserta miembros directamente (11.1: solo con funciones)');
+select throws_ok($$update public.store_members set role = 'seller' where user_id = 'cccccccc-0000-0000-0000-00000000000c'$$,
+  '42501', null, 'A (dueño) no cambia roles directamente (11.1)');
+select throws_ok($$delete from public.store_members where user_id = 'cccccccc-0000-0000-0000-00000000000c'$$,
+  '42501', null, 'A (dueño) no borra miembros directamente (11.1)');
 reset role;
 
--- ============================ 5. Vendedora C (S1): opera, pero no administra
+-- ============================ 5. Vendedora C (S1): vende, consulta el catálogo, no lo edita (11.1)
 select pg_temp.act_as('cccccccc-0000-0000-0000-00000000000c');
 select is((select count(*)::int from public.products), 1, 'C ve el catálogo de S1');
-select lives_ok(
+select throws_ok(
   $$insert into public.products (store_id, name, category, price) values ('51000000-0000-0000-0000-000000000001', 'Nuevo', 'C', 5)$$,
-  'C crea un producto en S1');
+  '42501', null, 'C (vendedora) no crea productos (11.1)');
+select is(pg_temp.affected($$update public.products set price = 1 where store_id = '51000000-0000-0000-0000-000000000001'$$),
+  0::bigint, 'C (vendedora) no cambia precios (11.1)');
 select is(pg_temp.affected($$update public.customers set notes = 'vip' where store_id = '51000000-0000-0000-0000-000000000001'$$),
   1::bigint, 'C edita clientes de S1');
 select is(pg_temp.affected($$update public.variants set stock = 7 where id = 'b1000000-0000-0000-0000-000000000001'$$),
-  1::bigint, 'C ajusta el stock de S1');
+  0::bigint, 'C (vendedora) no ajusta el stock a mano (11.1)');
+select is(pg_temp.affected($$update public.settings set store_name = 'hack' where store_id = '51000000-0000-0000-0000-000000000001'$$),
+  0::bigint, 'C (vendedora) no edita los ajustes (11.1: solo la dueña)');
 select is(pg_temp.affected($$update public.stores set timezone = 'UTC' where id = '51000000-0000-0000-0000-000000000001'$$),
   0::bigint, 'C no cambia la zona horaria (solo el dueño)');
+select is((select count(*)::int from public.store_members), 1, 'C solo ve su propia membresía (11.1)');
 select throws_ok(
   $$insert into public.store_members (store_id, user_id) values ('51000000-0000-0000-0000-000000000001', 'dddddddd-0000-0000-0000-00000000000d')$$,
   '42501', null, 'C no agrega miembros');
-select is(pg_temp.affected($$update public.store_members set role = 'owner' where user_id = 'cccccccc-0000-0000-0000-00000000000c'$$),
-  0::bigint, 'C no se asciende a dueño');
-select is(pg_temp.affected($$delete from public.store_members where user_id = 'aaaaaaaa-0000-0000-0000-00000000000a'$$),
-  0::bigint, 'C no quita al dueño');
+select throws_ok($$update public.store_members set role = 'owner' where user_id = 'cccccccc-0000-0000-0000-00000000000c'$$,
+  '42501', null, 'C no se asciende a dueño');
+select throws_ok($$delete from public.store_members where user_id = 'aaaaaaaa-0000-0000-0000-00000000000a'$$,
+  '42501', null, 'C no quita al dueño');
 reset role;
 
 -- ============================ 6. Dueño B (S2): su tienda sigue intacta y aislada

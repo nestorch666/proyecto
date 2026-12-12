@@ -5,6 +5,7 @@ import {
   type OrderStatus,
   type PaymentMethod,
 } from "./schemas";
+import type { MemberRole, MemberStatus } from "./staff";
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   inquiry: "Preguntó",
@@ -80,3 +81,23 @@ export const GLOSSARY = {
   topSizes: "Tallas más consultadas",
   lowStock: "Stock bajo",
 } as const;
+
+/** Roles del personal (11.3). */
+export const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
+  owner: "Dueña",
+  catalog_manager: "Administra catálogo",
+  seller: "Vendedora",
+};
+
+export const MEMBER_ROLE_DESCRIPTIONS: Record<MemberRole, string> = {
+  owner: "Todo: catálogo, ventas, ajustes, personal e historial.",
+  catalog_manager:
+    "Prendas, fotos, tallas, precios, existencias y publicación. También vende.",
+  seller:
+    "Cotiza, aparta, cobra y atiende clientes. Ve el catálogo sin editarlo.",
+};
+
+export const MEMBER_STATUS_LABELS: Record<MemberStatus, string> = {
+  active: "Activa",
+  suspended: "Suspendida",
+};

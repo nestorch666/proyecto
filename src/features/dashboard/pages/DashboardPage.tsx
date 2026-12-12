@@ -1,4 +1,5 @@
 import {
+  LayoutDashboard,
   MessageCircleQuestion,
   Plus,
   Settings,
@@ -23,6 +24,7 @@ import { useNewCatalogRequests } from "../../orders/hooks";
 import { contactLabel, dueState } from "../../orders/logic";
 import { orderPath } from "../../orders/paths";
 import { useSettings } from "../../settings/hooks";
+import { usePermissions } from "../../staff/hooks";
 import { KpiCard } from "../components/KpiCard";
 import { SizeBars } from "../components/SizeBars";
 import { useDashboard } from "../hooks";
@@ -37,6 +39,7 @@ export function DashboardPage() {
   const settings = useSettings();
   const requests = useNewCatalogRequests();
   const followUp = useFollowUp();
+  const perms = usePermissions();
   const [period, setPeriod] = useState<Period>("week");
   const [inquiryOpen, setInquiryOpen] = useState(false);
   const [customerOpen, setCustomerOpen] = useState(false);
@@ -58,13 +61,26 @@ export function DashboardPage() {
     <section className="flex flex-col gap-5">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold">Inicio</h1>
-        <Link
-          to="/ajustes"
-          aria-label="Ajustes"
-          className="flex size-12 items-center justify-center rounded-full active:bg-neutral-100"
-        >
-          <Settings size={22} aria-hidden />
-        </Link>
+        <div className="flex items-center">
+          {perms.can("admin.view") && (
+            <Link
+              to="/admin"
+              aria-label="Administración"
+              className="flex size-12 items-center justify-center rounded-full active:bg-neutral-100"
+            >
+              <LayoutDashboard size={22} aria-hidden />
+            </Link>
+          )}
+          {perms.can("settings.manage") && (
+            <Link
+              to="/ajustes"
+              aria-label="Ajustes"
+              className="flex size-12 items-center justify-center rounded-full active:bg-neutral-100"
+            >
+              <Settings size={22} aria-hidden />
+            </Link>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2">

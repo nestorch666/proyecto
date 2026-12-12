@@ -1,4 +1,4 @@
-import { Plus, Users } from "lucide-react";
+import { Plus, Upload, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "../../../components/ui/Button";
@@ -9,6 +9,7 @@ import { Skeleton } from "../../../components/ui/Skeleton";
 import { useToast } from "../../../components/ui/toastContext";
 import { customerTagLabel } from "../../../domain/labels";
 import { useOrders } from "../../orders/hooks";
+import { CsvImport } from "../../settings/components/CsvImport";
 import { useSettings } from "../../settings/hooks";
 import { CustomerRow } from "../components/CustomerRow";
 import { CustomerSheet } from "../components/CustomerSheet";
@@ -24,6 +25,7 @@ export function CustomersPage() {
   const [query, setQuery] = useState("");
   const [tag, setTag] = useState<string | null>(null);
   const [newOpen, setNewOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const all = customers.data ?? [];
   const tags = useMemo(() => collectTags(all), [all]);
@@ -40,10 +42,24 @@ export function CustomersPage() {
     <section className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-xl font-bold">Clientes</h1>
-        <Button className="min-h-11 px-4" onClick={() => setNewOpen(true)}>
-          <Plus size={18} aria-hidden /> Nuevo cliente
-        </Button>
+        <div className="flex items-center gap-2">
+          {/* 11.4: importar clientes es de todo el personal (antes solo en Ajustes). */}
+          <button
+            type="button"
+            aria-label="Importar clientes desde CSV"
+            onClick={() => setImportOpen(true)}
+            className="flex size-11 items-center justify-center rounded-xl border border-neutral-300 text-neutral-700 active:bg-neutral-100"
+          >
+            <Upload size={18} aria-hidden />
+          </button>
+          <Button className="min-h-11 px-4" onClick={() => setNewOpen(true)}>
+            <Plus size={18} aria-hidden /> Nuevo cliente
+          </Button>
+        </div>
       </div>
+      {importOpen && (
+        <CsvImport kind="customers" open onClose={() => setImportOpen(false)} />
+      )}
       <SearchInput
         value={query}
         onChange={setQuery}

@@ -9,7 +9,7 @@ import { storeErrorMessage, validateStoreName } from "../logic";
 
 export function OnboardingPage() {
   const session = useSession();
-  const create = useCreateStore(session?.user.id);
+  const create = useCreateStore();
   const [name, setName] = useState("");
   const [currency, setCurrency] = useState<string>(CURRENCY_OPTIONS[0].code);
   const [nameError, setNameError] = useState<string>();
@@ -60,6 +60,18 @@ export function OnboardingPage() {
             ))}
           </div>
         </fieldset>
+        <p className="text-sm text-neutral-600">
+          ¿Te invitaron a una tienda? Pide a la dueña que te invite con este
+          correo
+          {session?.user.email ? (
+            <>
+              {" "}
+              (<span className="font-medium">{session.user.email}</span>)
+            </>
+          ) : null}{" "}
+          y vuelve a entrar. Si creas una tienda propia ya no podrás unirte a
+          otra con esta cuenta.
+        </p>
         {create.isError && (
           <p role="alert" className="text-sm text-red-700">
             {storeErrorMessage(create.error)}

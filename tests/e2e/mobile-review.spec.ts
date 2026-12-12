@@ -14,6 +14,18 @@ const SCREENS = [
   { name: "Pedidos", path: "/pedidos", ready: "Pedidos" },
   { name: "Clientes", path: "/clientes", ready: "Clientes" },
   { name: "Ajustes", path: "/ajustes", ready: "Datos de pago" },
+  { name: "Administración", path: "/admin", ready: "Ventas de hoy" },
+  {
+    name: "Categorías",
+    path: "/admin/categorias",
+    ready: "Categorías y variantes",
+  },
+  { name: "Usuarios", path: "/admin/usuarios", ready: "Personas con acceso" },
+  {
+    name: "Historial",
+    path: "/admin/historial",
+    ready: "Historial de actividad",
+  },
 ] as const;
 
 /** Elementos táctiles visibles que miden menos de 44 px en alto o ancho. */
@@ -82,7 +94,10 @@ for (const screen of SCREENS) {
   test(`móvil · ${screen.name}`, async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto(screen.path);
-    await expect(page.getByText(screen.ready).first()).toBeVisible();
+    // Solo texto visible: el selector de rol del demo tiene "Administra catálogo".
+    await expect(
+      page.getByText(screen.ready).filter({ visible: true }).first(),
+    ).toBeVisible();
     await page.waitForLoadState("networkidle");
     await audit(page);
 
@@ -170,5 +185,21 @@ test("móvil · hojas inferiores (consulta, cliente, guardar, abono)", async ({
   await expect(page.getByRole("dialog")).toBeVisible();
   await audit(page);
 
+  expect(errors).toEqual([]);
+});
+
+test("móvil · acceso suspendido (11.3)", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/admin/usuarios");
+  await page
+    .getByRole("button", { name: "Administrar acceso de ventas@demo.local" })
+    .click();
+  await page.getByRole("button", { name: "Suspender acceso" }).click();
+  await expect(page.getByText("Acceso suspendido").first()).toBeVisible();
+  await page.getByLabel("Entrar como (demo)").selectOption("seller");
+  await expect(
+    page.getByRole("heading", { name: "Acceso suspendido" }),
+  ).toBeVisible();
+  await audit(page);
   expect(errors).toEqual([]);
 });

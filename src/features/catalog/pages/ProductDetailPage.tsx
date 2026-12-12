@@ -15,9 +15,15 @@ import { useOrders } from "../../orders/hooks";
 import { type WaitingPerson, waitingByVariant } from "../../orders/logic";
 import { useQuoteStore } from "../../quote/store";
 import { useSettings } from "../../settings/hooks";
+import { usePermissions } from "../../staff/hooks";
 import { RestockNoticeSheet } from "../components/RestockNoticeSheet";
 import { VariantMatrix } from "../components/VariantMatrix";
-import { useProduct, useProductPhotoFile, useUpdateStock } from "../hooks";
+import {
+  useProduct,
+  useProductPhotoFile,
+  useSaveProduct,
+  useUpdateStock,
+} from "../hooks";
 import { inStockColors, totalStock } from "../logic";
 
 export function ProductDetailPage() {
@@ -27,6 +33,9 @@ export function ProductDetailPage() {
   const { data, isLoading, isError } = useProduct(id);
   const { data: settings } = useSettings();
   const updateStock = useUpdateStock();
+  const saveProduct = useSaveProduct();
+  // 11.4: editar, ajustar stock y publicar/ocultar → owner y catalog_manager.
+  const canManage = usePermissions().can("catalog.manage");
   const money = { currency: settings?.currency, locale: settings?.locale };
   const { data: orders } = useOrders();
   const { data: customers } = useCustomers();
@@ -94,6 +103,20 @@ export function ProductDetailPage() {
     if (people.length > 0) setNotice({ variantId, people });
   };
 
+  const togglePublished = () =>
+    saveProduct.mutate(
+      { product: { ...product, active: !product.active }, variants },
+      {
+        onSuccess: () =>
+          toast.show(
+            product.active
+              ? "Prenda oculta del catálogo"
+              : "Prenda publicada en el catálogo",
+          ),
+        onError: () => toast.show("No se pudo guardar el cambio"),
+      },
+    );
+
   const share = async () => {
     const text = buildProductShareMessage({
       storeName: settings?.storeName ?? "nuestra tienda",
@@ -127,12 +150,14 @@ export function ProductDetailPage() {
         <IconButton label="Compartir prenda" onClick={share}>
           <Share2 size={20} aria-hidden />
         </IconButton>
-        <IconButton
-          label="Editar prenda"
-          onClick={() => navigate(`/catalogo/${product.id}/editar`)}
-        >
-          <Pencil size={20} aria-hidden />
-        </IconButton>
+        {canManage && (
+          <IconButton
+            label="Editar prenda"
+            onClick={() => navigate(`/catalogo/${product.id}/editar`)}
+          >
+            <Pencil size={20} aria-hidden />
+          </IconButton>
+        )}
         <Badge
           tone={total === 0 ? "danger" : total <= 5 ? "warning" : "success"}
         >
@@ -148,6 +173,34 @@ export function ProductDetailPage() {
         />
       ) : (
         <div className="aspect-square w-full rounded-2xl bg-neutral-100" />
+      )}
+
+      {canManage ? (
+        <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl border border-neutral-200 px-3 text-sm font-medium">
+          <span>
+            Publicada en el catálogo
+            <span className="block text-xs font-normal text-neutral-600">
+              {product.active
+                ? "Se ve en la lista y en el catálogo público."
+                : "Oculta: no se ofrece a clientes."}
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-checked={product.active}
+            checked={product.active}
+            disabled={saveProduct.isPending}
+            onChange={togglePublished}
+            className="relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full bg-neutral-300 transition-colors before:absolute before:left-0.5 before:top-0.5 before:size-6 before:rounded-full before:bg-white before:transition-transform checked:bg-pink-600 checked:before:translate-x-5 disabled:opacity-50"
+          />
+        </label>
+      ) : (
+        !product.active && (
+          <p className="rounded-xl bg-neutral-100 p-3 text-sm text-neutral-700">
+            Esta prenda está oculta del catálogo.
+          </p>
+        )
       )}
 
       <div className="flex gap-6">
@@ -175,13 +228,15 @@ export function ProductDetailPage() {
         <h2 id="stock-title" className="text-base font-semibold">
           Stock por talla y color
         </h2>
-        <p className="text-sm text-neutral-600">
-          Toca una celda para ajustarlo.
-        </p>
+        {canManage && (
+          <p className="text-sm text-neutral-600">
+            Toca una celda para ajustarlo.
+          </p>
+        )}
         <VariantMatrix
           variants={variants}
           saving={updateStock.isPending}
-          onUpdateStock={changeStock}
+          onUpdateStock={canManage ? changeStock : undefined}
         />
       </section>
 

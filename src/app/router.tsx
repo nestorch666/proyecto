@@ -2,6 +2,7 @@ import { createBrowserRouter } from "react-router";
 import { Skeleton } from "../components/ui/Skeleton";
 import { AuthGate, GuestGate } from "../features/auth/components/AuthGate";
 import { DashboardPage } from "../features/dashboard/pages/DashboardPage";
+import { RequirePermission } from "../features/staff/components/RequirePermission";
 import { AppShell } from "./AppShell";
 import { RouteErrorScreen } from "./ErrorScreen";
 
@@ -78,13 +79,6 @@ export const router = createBrowserRouter([
             ),
           },
           {
-            path: "catalogo/nuevo",
-            ...lazyPage(
-              () => import("../features/catalog/pages/ProductFormPage"),
-              "ProductFormPage",
-            ),
-          },
-          {
             path: "catalogo/:productId",
             ...lazyPage(
               () => import("../features/catalog/pages/ProductDetailPage"),
@@ -92,11 +86,43 @@ export const router = createBrowserRouter([
             ),
           },
           {
-            path: "catalogo/:productId/editar",
-            ...lazyPage(
-              () => import("../features/catalog/pages/ProductFormPage"),
-              "ProductFormPage",
-            ),
+            // 11.4: crear/editar prendas y categorías → owner y catalog_manager.
+            element: <RequirePermission permission="catalog.manage" />,
+            children: [
+              {
+                path: "catalogo/nuevo",
+                ...lazyPage(
+                  () => import("../features/catalog/pages/ProductFormPage"),
+                  "ProductFormPage",
+                ),
+              },
+              {
+                path: "catalogo/:productId/editar",
+                ...lazyPage(
+                  () => import("../features/catalog/pages/ProductFormPage"),
+                  "ProductFormPage",
+                ),
+              },
+              {
+                path: "admin/categorias",
+                ...lazyPage(
+                  () => import("../features/admin/pages/CategoriesPage"),
+                  "CategoriesPage",
+                ),
+              },
+            ],
+          },
+          {
+            element: <RequirePermission permission="admin.view" />,
+            children: [
+              {
+                path: "admin",
+                ...lazyPage(
+                  () => import("../features/admin/pages/AdminPage"),
+                  "AdminPage",
+                ),
+              },
+            ],
           },
           {
             path: "cotizar",
@@ -141,11 +167,41 @@ export const router = createBrowserRouter([
             ),
           },
           {
-            path: "ajustes",
-            ...lazyPage(
-              () => import("../features/settings/pages/SettingsPage"),
-              "SettingsPage",
-            ),
+            element: <RequirePermission permission="staff.manage" />,
+            children: [
+              {
+                path: "admin/usuarios",
+                ...lazyPage(
+                  () => import("../features/admin/pages/UsersPage"),
+                  "UsersPage",
+                ),
+              },
+            ],
+          },
+          {
+            element: <RequirePermission permission="activity.view" />,
+            children: [
+              {
+                path: "admin/historial",
+                ...lazyPage(
+                  () => import("../features/admin/pages/HistoryPage"),
+                  "HistoryPage",
+                ),
+              },
+            ],
+          },
+          {
+            // Ajustes generales y catálogo público: solo la dueña.
+            element: <RequirePermission permission="settings.manage" />,
+            children: [
+              {
+                path: "ajustes",
+                ...lazyPage(
+                  () => import("../features/settings/pages/SettingsPage"),
+                  "SettingsPage",
+                ),
+              },
+            ],
           },
           {
             path: "dev/ui",
